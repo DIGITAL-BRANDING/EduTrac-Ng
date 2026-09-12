@@ -153,6 +153,39 @@ const ROLE_ACCENT = {
   saas_owner: '#6d28d9',
 };
 
+// ── Multi-Role Support ──────────────────────────────────────────
+// Where each role's dashboard lives. Used to build the "Switch Role"
+// links below — a role only ever appears here if it's in the
+// CALLER's own `roles` array (never another staff member's).
+// Mirrors ROLE_PORTAL_LINKS in js/layout.js, but also includes
+// 'admin' so a user who switched AWAY from Admin can switch back.
+const ROLE_HOME = {
+  admin:        '/admin/index.html',
+  teacher:      '/portals/staff/index.html',
+  exam_officer: '/portals/academic-office/index.html',
+  vp_academic:  '/portals/academic-office/index.html',
+  vp_admin:     '/portals/admin-office/index.html',
+  registrar:    '/portals/admin-office/index.html',
+  accountant:   '/portals/bursary/index.html',
+  bursary:      '/portals/bursary/index.html',
+};
+
+// Safe, server-verified role switch — same pattern as switchToRole()
+// in js/layout.js. Always operates on the CALLER's own row; the
+// switch_active_role RPC rejects any role not already in the
+// caller's own `roles` array (see supabase/migrations/0001_multi_role_support.sql).
+const _SWITCH_ROLE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>';
+
+async function switchActiveRole(role) {
+  try {
+    const { error } = await db.rpc('switch_active_role', { new_role: role });
+    if (error) { alert('Could not switch role: ' + error.message); return; }
+    window.location.href = ROLE_HOME[role] || '/login.html';
+  } catch (e) {
+    alert('Could not switch role: ' + (e.message || 'Unknown error'));
+  }
+}
+
 // ── Main Injector ──────────────────────────────────────────────
 function escapeHTML(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -204,6 +237,18 @@ function injectLayout(user, pageTitle, activePage = '') {
   const initial = escapeHTML(user.full_name?.charAt(0).toUpperCase() || '?');
   const logoUrl = safeImageUrl(user.schools?.logo_url);
 
+  // ── "Switch Role" links — ONLY the caller's own other roles ────
+  // (user.roles ⊇ {user.role} per the multi-role migration). If the
+  // account only holds one role, this list is empty and nothing renders.
+  const otherRoles = (user.roles || []).filter(r => r !== role && ROLE_HOME[r]);
+  const switchRoleHtml = otherRoles.length ? `
+    <div class="sidebar__section">Switch Role</div>
+    ${otherRoles.map(r => `
+      <a href="#" onclick="switchActiveRole('${r}');return false;" class="nav-item">
+        <span class="nav-icon">${_SWITCH_ROLE_ICON}</span>${escapeHTML(ROLE_LABELS[r] || r)}
+      </a>`).join('')}
+  ` : '';
+
   const appHtml = `
     <div class="sidebar" id="sidebar">
       <div class="sidebar__brand">
@@ -218,7 +263,7 @@ function injectLayout(user, pageTitle, activePage = '') {
         </div>
         <div class="sidebar__school">${schoolName}</div>
       </div>
-      <nav class="sidebar__nav">${navHtml}</nav>
+      <nav class="sidebar__nav">${navHtml}${switchRoleHtml}</nav>
       <div class="sidebar__footer">
         <div class="sidebar__user">
           <div class="sidebar__avatar" style="background:${accent}">${initial}</div>
