@@ -633,7 +633,7 @@ async function loadScores() {
   // Enrolled students in this class + term
   students = await getEnrolledStudents(selectedClassId, term.id, user.school_id);
   if (!students.length) {
-    showEmpty(container, 'No students are enrolled in this class for the current term.', '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>');
+    showEmpty(container, 'No students are enrolled in this class for the current term.', '🎓');
     return;
   }
 
@@ -863,12 +863,12 @@ async function saveAllScores() {
     });
     if (error) {
       saveOfflineScores(rows);
-      toast('<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>️ DB error — saved offline. Error: ' + error.message, 'error');
+      toast('⚠️️ DB error — saved offline. Error: ' + error.message, 'error');
     } else {
       const key = `${selectedClassId}|${selectedSubjectId}|${selectedExamId}`;
       delete pendingSync[key];
       saveOfflineCacheToStorage();
-      toast(`<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> ${rows.length} scores saved successfully!`, 'success');
+      toast(`✅ ${rows.length} scores saved successfully!`, 'success');
       document.querySelectorAll('.unsaved-dot').forEach(d => d.remove());
       document.querySelectorAll('.offline-pending').forEach(el => el.classList.remove('offline-pending'));
 
@@ -907,7 +907,7 @@ async function saveAllScores() {
     saveOfflineScores(rows);
     isOnline = false;
     updateOfflineBanner();
-    toast(`<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="1" y1="1" x2="23" y2="23"/></svg></span> ${rows.length} scores saved offline — will sync on reconnect.`, 'info');
+    toast(`📴 ${rows.length} scores saved offline — will sync on reconnect.`, 'info');
   }
 }
 
@@ -984,7 +984,7 @@ async function syncPending() {
   } else {
     document.getElementById('syncStatus').textContent = `${remaining} batch${remaining!==1?'es':''} still pending`;
   }
-  toast(failed ? `<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>️ ${synced} synced, ${failed} failed` : `<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> ${synced} scores synced!`, failed ? 'error' : 'success');
+  toast(failed ? `⚠️️ ${synced} synced, ${failed} failed` : `✅ ${synced} scores synced!`, failed ? 'error' : 'success');
   if (selectedExamId) loadScores();
 }
 

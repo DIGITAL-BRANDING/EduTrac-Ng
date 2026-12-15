@@ -88,10 +88,29 @@ async function requireAuth(allowedRoles = []) {
   return user;
 }
 
-// Single authoritative logout — absolute path, no getRootPath() ambiguity
+// Current-browser logout. The server revoke is best-effort; navigation/local
+// sign-out must still work when the network is unavailable.
 async function logout() {
-  await db.auth.signOut();
-  window.location.href = '/login.html';
+  try {
+    if (db?.auth?.signOut) {
+      await Promise.race([
+        db.auth.signOut({ scope: 'local' }),
+        new Promise(resolve => setTimeout(resolve, 800))
+      ]);
+    }
+  } catch (error) {
+    console.warn('Remote sign-out could not complete; clearing this browser session:', error);
+  } finally {
+    try {
+      const authKeys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+        .filter(key => key && (key.includes('supabase') || key.includes('auth-token') || key.startsWith('et_user')));
+      authKeys.forEach(key => localStorage.removeItem(key));
+      sessionStorage.clear();
+    } catch (error) {
+      console.warn('Could not clear local session storage:', error);
+    }
+    window.location.replace(new URL('/login.html', window.location.origin).href);
+  }
 }
 
 // ── Notification Toast ───────────────────────────────────────
@@ -167,17 +186,16 @@ function showError(container, message) {
 function showEmpty(container, message, icon = '(empty)') {
   if (typeof container === 'string') container = document.querySelector(container);
   if (!container) return;
-  container.innerHTML = '';
   const wrap = document.createElement('div');
   wrap.className = 'et-empty';
   const iconEl = document.createElement('div');
   iconEl.className = 'et-empty__icon';
-  iconEl.textContent = icon; // textContent prevents XSS
+  iconEl.textContent = String(icon ?? '');
   wrap.appendChild(iconEl);
   const p = document.createElement('p');
-  p.textContent = message; // textContent prevents XSS
+  p.textContent = String(message ?? '');
   wrap.appendChild(p);
-  container.appendChild(wrap);
+  container.replaceChildren(wrap);
 }
 
 // ── Modal Helpers ────────────────────────────────────────────

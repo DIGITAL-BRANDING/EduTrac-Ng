@@ -106,7 +106,7 @@ async function loadStudents() {
     .sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''));
   
   if (!students.length) {
-    showEmpty('#table', currentTerm ? 'No students enrolled in these classes this term.' : 'No students found.', '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>');
+    showEmpty('#table', currentTerm ? 'No students enrolled in these classes this term.' : 'No students found.', '🎓');
     return;
   }
   
@@ -116,7 +116,7 @@ async function loadStudents() {
 function filterStudents() {
   const q = (document.getElementById('search')?.value || '').toLowerCase();
   const f = students.filter(s => s.full_name.toLowerCase().includes(q) || s.admission_no?.toLowerCase().includes(q));
-  if (!f.length) { showEmpty('#table', 'No students found.', '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>'); return; }
+  if (!f.length) { showEmpty('#table', 'No students found.', '🎓'); return; }
   document.getElementById('table').innerHTML = `
     <table>
       <thead><tr><th>#</th><th>Student</th><th>Admission No.</th><th>Class</th><th>Gender</th></tr></thead>

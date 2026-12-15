@@ -231,7 +231,7 @@ async function saveSection() {
     ({ error } = await db.from('school_sections').insert(row));
   }
   if (error) { toast('Error: ' + error.message, 'error'); return; }
-  toast(id ? '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> Section updated!' : '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> Section created!', 'success');
+  toast(id ? '✅ Section updated!' : '✅ Section created!', 'success');
   closeSectionModal();
   await loadAll();
 }
@@ -269,7 +269,7 @@ async function doAssignStaff() {
     school_id: user.school_id, section_id: sectionId, staff_id: staffId
   });
   if (error) { toast('Error: ' + error.message, 'error'); return; }
-  toast('<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> Staff assigned to section!', 'success');
+  toast('✅ Staff assigned to section!', 'success');
   closeAssignModal();
   await loadAll();
 }

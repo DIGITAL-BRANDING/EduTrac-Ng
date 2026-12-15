@@ -433,7 +433,16 @@ function showError(container, msg) {
 }
 function showEmpty(container, msg, icon = '(empty)') {
   const el = typeof container === 'string' ? document.querySelector(container) : container;
-  if (el) el.innerHTML = `<div class="et-empty"><div class="et-empty__icon">${escapeHTML(icon)}</div><p>${escapeHTML(msg)}</p></div>`;
+  if (!el) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'et-empty';
+  const iconEl = document.createElement('div');
+  iconEl.className = 'et-empty__icon';
+  iconEl.textContent = String(icon ?? '');
+  const messageEl = document.createElement('p');
+  messageEl.textContent = String(msg ?? '');
+  wrap.append(iconEl, messageEl);
+  el.replaceChildren(wrap);
 }
 
 function openModal(id) {

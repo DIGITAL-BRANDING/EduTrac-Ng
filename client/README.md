@@ -9,6 +9,7 @@ the database/auth provider is Supabase.
 - Repository root directory: `client`
 - Build command: `node scripts/build-cloudflare.mjs`
 - Build output directory: `dist`
+- Project type: **Pages** (not a Worker)
 - Production branch: `main` (or the branch selected for production)
 
 The build script excludes Netlify-only functions and local config files.
@@ -17,6 +18,11 @@ frontend calls the Railway API directly using `API_BASE_URL` in
 `js/config.js`. Set that to the exact Railway public domain, without a trailing
 slash. Add the exact Cloudflare Pages/custom frontend origins to Railway's
 `CLIENT_ORIGIN`; see [`../server/DEPLOYMENT.md`](../server/DEPLOYMENT.md).
+
+The intended custom frontend domain is `edutrac.k-tech.com.ng`. The frontend
+uses `window.location.origin` for Auth return links, so once Cloudflare Pages
+serves that hostname, password-reset links use it automatically. The Railway
+API URL remains in `API_BASE_URL` and is a separate domain.
 
 ## Supabase client configuration
 

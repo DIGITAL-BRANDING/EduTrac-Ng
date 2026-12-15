@@ -321,12 +321,12 @@ async function sendNotification(){
     }));
   } else if(audience==='student'){
     const studentId=document.getElementById('targetStudentId')?.value;
-    if(!studentId){ toast('Please search and select a student.','error'); btn.disabled=false; btn.innerHTML = '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span> Send Notification'; return; }
+    if(!studentId){ toast('Please search and select a student.','error'); btn.disabled=false; btn.innerHTML = '✅ Send Notification'; return; }
     rows=[{ school_id:currentUser.school_id, user_id:null, student_id:studentId, title, body, type:selectedType, sender_role:'admin', sender_name:currentUser.full_name }];
   } else if(audience==='staff'){
     // Send to a specific staff member's dashboard
     const staffId=document.getElementById('targetStaffId')?.value;
-    if(!staffId){ toast('Please select a staff member.','error'); btn.disabled=false; btn.innerHTML = '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span> Send Notification'; return; }
+    if(!staffId){ toast('Please select a staff member.','error'); btn.disabled=false; btn.innerHTML = '✅ Send Notification'; return; }
     rows=[{ school_id:currentUser.school_id, user_id:staffId, staff_id:staffId, student_id:null, title, body, type:selectedType, sender_role:'admin', sender_name:currentUser.full_name }];
   } else if(audience==='allstaff'){
     // Send to ALL active staff (excluding admin, parent)
@@ -334,10 +334,10 @@ async function sendNotification(){
       school_id: currentUser.school_id, user_id:s.id, staff_id:s.id, student_id:null,
       title, body, type:selectedType, sender_role:'admin', sender_name:currentUser.full_name
     }));
-    if(!rows.length){ toast('No active staff found.','error'); btn.disabled=false; btn.innerHTML = '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span> Send Notification'; return; }
+    if(!rows.length){ toast('No active staff found.','error'); btn.disabled=false; btn.innerHTML = '✅ Send Notification'; return; }
   }
 
-  if(!rows.length){ toast('No recipients found.','error'); btn.disabled=false; btn.innerHTML = '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span> Send Notification'; return; }
+  if(!rows.length){ toast('No recipients found.','error'); btn.disabled=false; btn.innerHTML = '✅ Send Notification'; return; }
 
   // Insert in batches of 200
   let totalSent=0, error=null;
@@ -351,7 +351,7 @@ async function sendNotification(){
   if(error){ toast('Error: '+error.message,'error'); return; }
   const recipientLabel=audience==='all'?'all students':audience==='class'?totalSent+' students in class':document.getElementById('targetStudentSearch')?.value||'student';
   status.innerHTML = '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> Sent to '+recipientLabel;
-  toast('<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> Notification sent to '+totalSent+(totalSent===1?' recipient':' recipients'),'success');
+  toast('✅ Notification sent to '+totalSent+(totalSent===1?' recipient':' recipients'),'success');
   clearCompose();
   await loadNotifications();
 }

@@ -48,6 +48,12 @@ Create a Pages project from the same GitHub repository. Use these settings:
 | Build command | `node scripts/build-cloudflare.mjs` |
 | Build output directory | `dist` |
 
+Choose the **Pages** project type. Do not create a Worker/Workers Build for this
+frontend, and do not set `npx wrangler deploy` as its deploy command. A build
+log that says `Executing user deploy command: npx wrangler deploy` is deploying
+a Worker; that configuration will not use the Pages output-directory setting
+above.
+
 The build script copies the deployable static app to `client/dist` while leaving
 Netlify-only edge functions, local config, and environment files out of the
 published site. The `client/_headers` and `client/_redirects` files are copied
@@ -56,24 +62,37 @@ headers and the favicon redirect. There is no external API proxy: the frontend
 calls the Railway domain directly, which is why exact CORS configuration is
 required.
 
-After the first successful deployment, copy the production `*.pages.dev` URL.
-If you add a custom domain, use that as the canonical URL. In Railway, set:
+After the first successful deployment, add the custom domain from the Pages
+project's **Custom domains** tab. Set up `edutrac.k-tech.com.ng` there before
+creating a DNS CNAME. If `k-tech.com.ng` is already managed in Cloudflare DNS,
+Cloudflare can create the record. If DNS is hosted elsewhere, create this at
+the authoritative DNS provider after adding the custom domain in Pages:
 
 ```text
-CLIENT_ORIGIN=https://<your-project>.pages.dev,https://<your-custom-domain>
-CLIENT_URL=https://<your-custom-domain>
+Type:   CNAME
+Name:   edutrac
+Target: <your-pages-project>.pages.dev
 ```
 
-Use only origins that you own. Add a Cloudflare preview origin to
-`CLIENT_ORIGIN` only when you need to test that specific preview.
+Do not change the domain's nameservers just to create this subdomain. After the
+custom domain becomes active, set these Railway variables:
+
+```text
+CLIENT_ORIGIN=https://edutrac.k-tech.com.ng
+CLIENT_URL=https://edutrac.k-tech.com.ng
+```
+
+If you also need to test the `pages.dev` production URL, add that exact origin
+to `CLIENT_ORIGIN` as a comma-separated value. Add preview origins only when
+needed and only for deployments you trust.
 
 ## 3. Configure Supabase Auth redirects
 
 In Supabase Dashboard → **Authentication → URL Configuration**:
 
-- Set **Site URL** to the canonical production Cloudflare URL.
-- Add the production Pages URL and custom domain to **Additional Redirect URLs**;
-  include `/**` if redirects to nested pages are needed.
+- Set **Site URL** to `https://edutrac.k-tech.com.ng`.
+- Add `https://edutrac.k-tech.com.ng/**` to **Additional Redirect URLs**.
+- Add the `pages.dev` production URL only if you intend to use it for testing.
 - Keep local development URLs such as `http://127.0.0.1:5500/**` only if local
   Auth testing is needed.
 - For preview deployments, add a narrowly scoped wildcard for this Pages

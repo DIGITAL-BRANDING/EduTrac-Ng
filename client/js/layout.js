@@ -560,9 +560,18 @@ if (typeof showError === 'undefined') {
   };
 }
 if (typeof showEmpty === 'undefined') {
-  window.showEmpty = function(container, msg, icon = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22 6 12 13 2 6"/></svg>') {
+  window.showEmpty = function(container, msg, icon = '📭') {
     const el = typeof container === 'string' ? document.querySelector(container) : container;
-    if (el) el.innerHTML = `<div class="et-empty"><div class="et-empty__icon">${icon}</div><p>${escapeHTML(msg)}</p></div>`;
+    if (!el) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'et-empty';
+    const iconEl = document.createElement('div');
+    iconEl.className = 'et-empty__icon';
+    iconEl.textContent = String(icon ?? '');
+    const messageEl = document.createElement('p');
+    messageEl.textContent = String(msg ?? '');
+    wrap.append(iconEl, messageEl);
+    el.replaceChildren(wrap);
   };
 }
 if (typeof openModal === 'undefined') {

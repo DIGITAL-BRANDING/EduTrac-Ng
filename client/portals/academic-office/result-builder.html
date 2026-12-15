@@ -98,7 +98,7 @@ async function buildCumulative() {
   const { data: terms } = await db.from('terms')
     .select('*').eq('school_id', user.school_id).eq('academic_year_id', yearId)
     .order('term_number');
-  if (!terms?.length) { showEmpty(container, 'No terms found for this academic year. Set up terms in Settings.', '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>'); return; }
+  if (!terms?.length) { showEmpty(container, 'No terms found for this academic year. Set up terms in Settings.', '📅'); return; }
 
   // Get students enrolled in this class for ANY term in this year
   const termIds = terms.map(t => t.id);
@@ -114,7 +114,7 @@ async function buildCumulative() {
   });
   const students = Object.values(studentMap);
 
-  if (!students.length) { showEmpty(container, 'No students found in this class for this academic year.', '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>'); return; }
+  if (!students.length) { showEmpty(container, 'No students found in this class for this academic year.', '🎓'); return; }
 
   // Get all results for these students across all terms
   const studentIds = students.map(s => s.id);

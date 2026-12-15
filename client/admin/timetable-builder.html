@@ -267,7 +267,7 @@ async function generateAllClasses(){
     await new Promise(r=>setTimeout(r,50)); // yield to UI
   }
   prog.style.display='none';
-  toast('<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> Generated timetables for '+valid.length+' classes!','success');
+  toast('✅ Generated timetables for '+valid.length+' classes!','success');
   currentStep=3;
   document.getElementById('saveAllBtn').style.display='inline-flex';
   renderAllPreview();
@@ -457,7 +457,7 @@ async function saveSingleClass(classId){
   const {error} = await db.from('timetable').insert(rows);
   if(error){ toast('Save error: '+error.message,'error'); return; }
   const cls=allClasses.find(c=>c.id===classId);
-  toast('<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> Timetable saved for '+cls?.name+' ('+rows.length+' slots)','success');
+  toast('✅ Timetable saved for '+cls?.name+' ('+rows.length+' slots)','success');
 }
 
 async function saveAll(){
@@ -481,7 +481,7 @@ async function saveAll(){
     else total+=rows.length;
   }
   btn.disabled=false; btn.innerHTML = '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></span> Save All to DB';
-  toast(errors?`<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>️ Saved ${total} slots with ${errors} error(s)`:`<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> All timetables saved — ${total} slots!`, errors?'error':'success');
+  toast(errors?`⚠️️ Saved ${total} slots with ${errors} error(s)`:`✅ All timetables saved — ${total} slots!`, errors?'error':'success');
 }
 
 // Show/hide step panels

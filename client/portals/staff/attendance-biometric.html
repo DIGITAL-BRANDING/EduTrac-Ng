@@ -204,7 +204,7 @@ async function loadStudents(classId){
   if(!term) return;
   showLoader('#studentList','Loading students…');
   students = await getEnrolledStudents(classId, term.id, user.school_id);
-  if(!students.length){showEmpty('#studentList','No students enrolled in this class.','<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>');return;}
+  if(!students.length){showEmpty('#studentList','No students enrolled in this class.','🎓');return;}
 
   // Load today's existing attendance
   const {data:existing} = await db.from('attendance')
@@ -322,15 +322,15 @@ async function saveAttendance(){
     const {error} = await db.from('attendance').upsert(rows,{onConflict:'student_id,class_id,date,school_id',ignoreDuplicates:false});
     if(error){
       saveOffline(rows);
-      toast('<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span> Saved offline — will sync on reconnect.','info');
+      toast('⚡ Saved offline — will sync on reconnect.','info');
     } else {
       delete pendingOffline[selectedClassId];
       saveOfflineCacheToStorage();
-      toast('<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> Attendance saved for '+rows.length+' students!','success');
+      toast('✅ Attendance saved for '+rows.length+' students!','success');
     }
   } else {
     saveOffline(rows);
-    toast('<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="1" y1="1" x2="23" y2="23"/></svg></span> Saved offline — will sync when connected.','info');
+    toast('📴 Saved offline — will sync when connected.','info');
   }
 }
 
@@ -358,7 +358,7 @@ async function syncOffline(){
   }
   saveOfflineCacheToStorage();
   if(!Object.keys(pendingOffline).length){document.getElementById('syncBtn').style.display='none';document.getElementById('syncStatus').textContent='';}
-  toast('<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> Synced '+synced+' records!','success');
+  toast('✅ Synced '+synced+' records!','success');
 }
 
 // ── Face recognition ─────────────────────────────────────

@@ -196,41 +196,33 @@ function redirectByRole(role) {
 
 // ── Logout ─────────────────────────────────────────────────────
 async function logout() {
-  // ── OFFLINE SAFETY: Never wipe the Supabase session token while offline.
-  // If we delete the session key from localStorage while offline, the user
-  // gets permanently locked out because authGuard can't find a session and
-  // immediately redirects to /login.html on every portal page load.
-  // Only perform the full sign-out when we have network connectivity.
-  if (!navigator.onLine) {
-    console.warn('[Auth] Logout blocked while offline — session preserved so portal pages remain accessible.');
-    // Show a brief notice instead of silently doing nothing
-    const n = document.createElement('div');
-    n.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#92400e;color:#fff;font-size:13px;font-family:system-ui;padding:10px 16px;text-align:center;';
-    n.textContent = '📶 You are offline. Sign-out will complete when you reconnect.';
-    document.body.prepend(n);
-    // Mark as pending-logout so the actual signout fires on reconnect
-    try { localStorage.setItem('et_pending_logout', '1'); } catch {}
-    return;
-  }
-
-  // Online path — full clean logout
-  if (typeof clearPortalCacheOnLogout === 'function') clearPortalCacheOnLogout();
-  _clearProfileCache();
-  try { localStorage.removeItem('user'); sessionStorage.removeItem('user'); } catch {}
-  try { localStorage.removeItem('et_pending_logout'); } catch {}
-
+  // Log out this browser session even offline; do not revoke other devices.
   try {
-    await db.auth.signOut();
+    if (typeof clearPortalCacheOnLogout === 'function') clearPortalCacheOnLogout();
   } catch (e) {
-    console.warn('Signout failed:', e);
+    console.warn('Could not clear the offline portal cache:', e);
+  }
+  try {
+    if (typeof db !== 'undefined' && db?.auth?.signOut) {
+      await Promise.race([
+        db.auth.signOut({ scope: 'local' }),
+        new Promise(resolve => setTimeout(resolve, 800))
+      ]);
+    }
+  } catch (e) {
+    console.warn('Remote sign-out could not complete; clearing this browser session:', e);
   }
 
-  // Clear auth-related localStorage keys (but NOT all keys — only auth ones)
+  // Always clear local auth state and navigate, even if Supabase is unreachable.
   try {
     const keysToRemove = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && (key.includes('supabase') || key.includes('et_user') || key.includes('et_student'))) {
+      if (key && (
+        key.includes('supabase') || key.includes('auth-token') ||
+        key.includes('et_user') || key.includes('et_student') ||
+        key === 'user' || key === 'et_pending_logout'
+      )) {
         keysToRemove.push(key);
       }
     }
@@ -238,21 +230,11 @@ async function logout() {
     sessionStorage.clear();
   } catch (e) {
     console.warn('Error clearing auth storage:', e);
+  } finally {
+    _clearProfileCache();
+    window.location.replace(new URL('/login.html', window.location.origin).href);
   }
-
-  await new Promise(resolve => setTimeout(resolve, 100));
-  window.location.href = '/login.html';
 }
-
-// Complete a deferred logout when the user comes back online
-window.addEventListener('online', async () => {
-  try {
-    if (localStorage.getItem('et_pending_logout') === '1') {
-      console.log('[Auth] Completing deferred logout now online');
-      await logout();
-    }
-  } catch {}
-});
 
 // ── Student Portal Auth (PIN-based, no Supabase auth) ──────────
 function getStudentSession() {
@@ -275,7 +257,7 @@ function requireStudentAuth() {
 
 function studentLogout() {
   sessionStorage.removeItem('et_student_session');
-  window.location.href = '/login.html';
+  window.location.replace(new URL('/portals/student/login.html', window.location.origin).href);
 }
 
 // ── Private Helpers ────────────────────────────────────────────

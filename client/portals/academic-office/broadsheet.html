@@ -110,7 +110,7 @@ async function loadBroadsheet() {
   const students = (enrollments || []).map(e => e.students).filter(Boolean);
   const gs = scale || grading;
 
-  if (!students.length) { showEmpty(container, 'No students enrolled in this class for the selected term.', '<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>'); return; }
+  if (!students.length) { showEmpty(container, 'No students enrolled in this class for the selected term.', '🎓'); return; }
 
   // Build summaries per student
   const summaries = students.map(s => {
