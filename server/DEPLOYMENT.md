@@ -32,7 +32,10 @@ Railway ── privileged operations > Supabase (service-role key, server only)
    `client/`, Cloudflare variables, or browser code.
 
 4. Generate a Railway public domain. Verify `https://<railway-domain>/health`
-   returns JSON with `status: "ok"`.
+   returns JSON with `status: "ok"`, then verify `/ready` returns HTTP 200
+   with `status: "ready"` and `checks.database: "ok"`. Railway's deployment
+   health check uses `/ready`, so a deploy is not marked ready while Supabase
+   is unavailable or its service credentials are missing.
 5. Copy that exact API domain into `API_BASE_URL` in `client/js/config.js`
    (no trailing slash). The checked-in value is the existing Railway domain;
    update it if the Railway service uses a different domain.
@@ -106,7 +109,9 @@ This is needed for password reset and invitation links that redirect to
 - Open the Cloudflare site and load `/login.html`, `/saas-console/login.html`,
   and one nested portal page directly, then refresh each page.
 - In browser DevTools → Network, confirm `/health` on Railway returns 200 and
-  API calls have the Cloudflare `Access-Control-Allow-Origin` response header.
+  `/ready` returns 200 with its database check ready. Confirm API calls have
+  the Cloudflare `Access-Control-Allow-Origin` response header and an
+  `X-Request-ID` header for support correlation.
 - Test sign-in and password reset with a test account, then verify each role's
   access against the intended school.
 - Test AI endpoints only after adding their provider keys in Railway.
@@ -115,6 +120,20 @@ This is needed for password reset and invitation links that redirect to
   private HTML pages; they must not be served with long-lived shared caching.
 - After changing frontend code or config, confirm the service worker updates
   and test once in a clean browser profile to rule out an older offline cache.
+
+### Release and rollback checklist
+
+1. Deploy the API and confirm `/health` and `/ready` before deploying the
+   frontend that depends on it.
+2. Verify CORS from the production frontend origin and exercise a low-risk
+   read-only flow before enabling school workflows.
+3. Monitor Railway request logs for elevated 5xx responses, readiness failures,
+   and latency. Use each response's `X-Request-ID` to find the matching log
+   entry; logs intentionally omit request bodies and query strings.
+4. If a release fails, roll the Railway service or Cloudflare Pages project
+   back to the last known-good deployment, verify `/ready` and login, then
+   investigate using the request ID. Do not apply an unreviewed database
+   migration as part of an application rollback.
 
 ## Local configuration
 

@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import crypto from "node:crypto";
 
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
@@ -25,6 +26,27 @@ app.use(
   })
 );
 
+// Give every request a server-generated correlation ID. Keep operational logs
+// useful without recording headers, query strings, request bodies, or user data.
+app.use((req, res, next) => {
+  const requestId = crypto.randomUUID();
+  const startedAt = Date.now();
+  req.requestId = requestId;
+  res.setHeader("X-Request-ID", requestId);
+  res.on("finish", () => {
+    console.log(JSON.stringify({
+      level: "info",
+      event: "http_request",
+      request_id: requestId,
+      method: req.method,
+      path: req.route?.path ? `${req.baseUrl}${req.route.path}` : req.path,
+      status_code: res.statusCode,
+      duration_ms: Date.now() - startedAt,
+    }));
+  });
+  next();
+});
+
 // ── CORS ──────────────────────────────────────────────────────────
 // In production, set CLIENT_ORIGIN to the exact Cloudflare Pages/custom domain.
 // Multiple trusted origins can be comma-separated, without trailing slashes.
@@ -44,19 +66,40 @@ app.use(
   })
 );
 
-app.use((err, _req, res, next) => {
-  if (err?.message === "CORS origin not allowed") {
-    return res.status(403).json({ error: "CORS origin not allowed" });
-  }
-  return next(err);
-});
-
 // ── Body Parser ───────────────────────────────────────────────────
 app.use(express.json({ limit: "32kb" }));
 
-// ── Health Check (Railway uses this) ─────────────────────────────
+// ── Liveness and readiness ────────────────────────────────────────
 app.get("/health", (_req, res) => {
-  res.json({ status: "ok", timestamp: new Date().toISOString() });
+  res.json({ status: "ok", service: "edutrac-api", timestamp: new Date().toISOString() });
+});
+
+app.get("/ready", async (req, res) => {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return res.status(503).json({
+      status: "not_ready",
+      checks: { database: "not_configured" },
+      request_id: req.requestId,
+    });
+  }
+
+  try {
+    const { error } = await supabase.from("schools").select("id").limit(1);
+    if (error) throw error;
+    return res.json({ status: "ready", checks: { database: "ok" } });
+  } catch (error) {
+    console.error(JSON.stringify({
+      level: "error",
+      event: "readiness_check_failed",
+      request_id: req.requestId,
+      error_code: error?.code || "DATABASE_UNAVAILABLE",
+    }));
+    return res.status(503).json({
+      status: "not_ready",
+      checks: { database: "unavailable" },
+      request_id: req.requestId,
+    });
+  }
 });
 
 /*
@@ -117,8 +160,40 @@ app.use("/api", publicApplicationRoute);
 app.use("/api", userRoutes);
 
 // ── 404 for unknown routes ────────────────────────────────────────
-app.use((_req, res) => {
-  res.status(404).json({ error: "Route not found" });
+app.use((req, res) => {
+  res.status(404).json({ error: "Route not found", request_id: req.requestId });
+});
+
+// ── Central safe error response ───────────────────────────────────
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+
+  const isCorsError = err?.message === "CORS origin not allowed";
+  const parsedStatus = Number(err?.status);
+  const status = isCorsError
+    ? 403
+    : Number.isInteger(parsedStatus) && parsedStatus >= 400 && parsedStatus < 500
+      ? parsedStatus
+      : 500;
+  const error = isCorsError
+    ? "Origin is not allowed"
+    : status === 400
+      ? "Invalid request body"
+      : status === 413
+        ? "Request body too large"
+        : "Internal server error";
+
+  console.error(JSON.stringify({
+    level: "error",
+    event: "request_failed",
+    request_id: req.requestId,
+    method: req.method,
+    path: req.path,
+    status_code: status,
+    error_code: err?.code || err?.name || "REQUEST_ERROR",
+  }));
+
+  res.status(status).json({ error, request_id: req.requestId });
 });
 
 // ── Start Server ──────────────────────────────────────────────────

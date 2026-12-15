@@ -81,6 +81,14 @@ The first implementation keeps the current `programs`, `levels`, `classes` and `
 - Validate each role's tasks with school staff using a staging environment and representative seeded data.
 - Confirm database backup/restore, support contacts, monitoring, and a staged rollout/rollback plan before reactivating schools.
 
+### Wave 5 — Production reliability and controlled rollout
+
+- Separate API liveness from readiness; deployments are ready only when the configured Supabase database responds.
+- Add request correlation IDs and structured operational logs that exclude request bodies, credentials, query strings, and student/guardian data.
+- Return safe, consistent errors with a request ID so support can trace failures without exposing server details.
+- Document release checks, rollback steps, and the production signals to monitor during a staged school reactivation.
+- Keep school reactivation gated on the database/RLS, backup-restore, cross-role, and school-review checks above.
+
 ## Completion gates before schools return
 
 - Current live schema, policies, grants, functions and storage rules are represented in versioned migrations.
@@ -99,3 +107,4 @@ The first implementation keeps the current `programs`, `levels`, `classes` and `
 - Parent portal home and the admin parent directory now use explicit `parent_students` records instead of guessing links from shared email/phone values. A school-admin API validates tenant ownership before creating links; the directory includes reviewable email/phone suggestions and link management.
 - The migration scopes parent reads of student, attendance, enrolment, payment and result rows to learners explicitly linked to their account; staff access remains school-scoped.
 - The migration is not applied to Supabase. It depends on the policy names confirmed in the supplied live export and must be reviewed against the current project before execution.
+- Wave 5 adds API readiness checks, per-request correlation IDs, minimal structured request logs, and safe centralized error responses. Railway's configured health check now targets `/ready`.
