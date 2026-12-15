@@ -23,5 +23,5 @@ window.__EDUTRAC_CONFIG__ = {
     ? 'http://127.0.0.1:5000'
     // Keep this equal to the public domain generated for the Railway API.
     // Cloudflare Pages calls the API directly, so Railway CORS must allow the Pages origin.
-    : 'https://edutrac-ng-production-ceb1.up.railway.app'
+    : 'https://edutrac-ng-production-b00c43df.up.railway.app'
 };
