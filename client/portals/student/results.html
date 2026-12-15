@@ -114,6 +114,7 @@
 let ctx         = null;
 let allTerms    = [];
 let periodWord  = 'Term';   // dynamically set to Term / Semester / Quarter …
+let resultAccessMethod = 'scratch_card';
 
 /* ─────────────────────────────────────────────────────────────
    PERIOD LABEL DETECTION  (same logic as result-checker)
@@ -138,12 +139,17 @@ function detectPeriodWord(terms) {
     ctx = await initStudentLayout('results', 'My Report Card');
     if (!ctx) return;   // already redirected
 
-    const { data: termsData } = await db
-      .from('terms')
-      .select('id,name,is_current,academic_years(label)')
-      .eq('school_id', ctx.session.school_id)
-      .order('created_at', { ascending: false });
+    const{data:accessData,error:accessError}=await db.rpc('get_public_admission_config',{p_school_id:ctx.session.school_id});
+    if(accessError||!accessData?.ok)throw new Error(accessData?.error||accessError?.message||'Could not load school result-access settings.');
+    resultAccessMethod=accessData.school.results_method||'scratch_card';
+    if(!ctx.session.portal_token){
+      sessionStorage.removeItem('et_student_session');
+      window.location.replace('login.html');
+      return;
+    }
 
+    const { data: termsData,error:termsError } = await db.rpc('get_student_available_terms',{p_portal_token:ctx.session.portal_token});
+    if(termsError||termsData?.error)throw new Error(termsData?.error||termsError?.message||'Could not load your terms.');
     allTerms   = termsData || [];
     periodWord = detectPeriodWord(allTerms);
 
@@ -178,6 +184,7 @@ function detectPeriodWord(terms) {
    HTML BUILDER
 ───────────────────────────────────────────────────────────── */
 function buildPageHTML(currentTerm) {
+  const cardMode=resultAccessMethod==='scratch_card';
   const termOptions = allTerms.map(t => {
     const sess = t.academic_years?.label ? ` — ${t.academic_years.label}` : '';
     const cur  = t.is_current ? ' ★' : '';
@@ -198,7 +205,7 @@ function buildPageHTML(currentTerm) {
       <h2>📅 Select ${periodWord}</h2>
       <p class="sub">
         Choose which ${periodWord.toLowerCase()} you want to view your report card for.
-        Your scratch card PIN will be locked to this ${periodWord.toLowerCase()} once used.
+        ${cardMode?`Your scratch card PIN will be locked to this ${periodWord.toLowerCase()} once used.`:'Your signed-in student account will be used to securely load your report.'}
       </p>
 
       <div class="form-group">
@@ -207,26 +214,23 @@ function buildPageHTML(currentTerm) {
           ${termOptions || `<option value="">— No ${periodWord.toLowerCase()}s available —</option>`}
         </select>
         ${noTerms}
-        <div class="form-hint" style="margin-top:6px;">
-          ⚠️ PIN locks to 1 student &amp; 1 ${periodWord.toLowerCase()} only.
-        </div>
+        ${cardMode?`<div class="form-hint" style="margin-top:6px;">⚠️ PIN locks to 1 student &amp; 1 ${periodWord.toLowerCase()} only.</div>`:''}
       </div>
 
-      <button class="btn btn--primary btn--full" onclick="goToPin()">
-        Continue →
+      <div id="accountResultErr" class="form-error" style="display:none;margin:0 0 12px;"></div>
+      <button class="btn btn--primary btn--full" id="${cardMode?'termContinueBtn':'viewBtn'}" onclick="${cardMode?'goToPin()':'viewReportCard()'}">
+        ${cardMode?'Continue →':'View My Report Card'}
       </button>
     </div>
 
     <div class="step-bar">
       <div class="step-dot active">1</div>
-      <div class="step-line pending"></div>
-      <div class="step-dot inactive">2</div>
-      <span class="step-label">Select ${periodWord} → Enter PIN</span>
+      ${cardMode?`<div class="step-line pending"></div><div class="step-dot inactive">2</div><span class="step-label">Select ${periodWord} → Enter PIN</span>`:`<span class="step-label">Select ${periodWord} and view your report</span>`}
     </div>
   </div>
 
   <!-- ══ STEP 2: Enter PIN ═════════════════════════════════ -->
-  <div id="stepPin" class="gate-wrap" style="display:none;">
+  ${cardMode?`<div id="stepPin" class="gate-wrap" style="display:none;">
     <div class="period-badge">
       <span class="period-badge__icon">📅</span>
       <div style="flex:1;">
@@ -279,7 +283,7 @@ function buildPageHTML(currentTerm) {
       <div class="step-dot active">2</div>
       <span class="step-label">Select ${periodWord} → Enter PIN</span>
     </div>
-  </div>
+  </div>`:''}
 
   <!-- ══ REPORT CARD OUTPUT ════════════════════════════════ -->
   <div id="reportOutput" style="display:none;">
@@ -304,6 +308,7 @@ function goToPin() {
     return;
   }
   window._chosenTermId = sel.value;
+  if(resultAccessMethod==='account_login'){viewReportCard();return;}
   document.getElementById('pinPeriodName').textContent =
     sel.options[sel.selectedIndex].text.trim();
   document.getElementById('stepTerm').style.display = 'none';
@@ -320,10 +325,11 @@ function backToTerm() {
 
 function resetGate() {
   document.getElementById('reportOutput').style.display = 'none';
-  document.getElementById('stepPin').style.display      = 'none';
+  const pinStep=document.getElementById('stepPin');if(pinStep)pinStep.style.display='none';
   document.getElementById('stepTerm').style.display     = 'block';
-  document.getElementById('pinInput').value             = '';
-  document.getElementById('pinErr').style.display       = 'none';
+  const pinInput=document.getElementById('pinInput');if(pinInput)pinInput.value='';
+  const pinErr=document.getElementById('pinErr');if(pinErr)pinErr.style.display='none';
+  const accountErr=document.getElementById('accountResultErr');if(accountErr)accountErr.style.display='none';
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -343,13 +349,14 @@ function fmtPin(inp) {
 ───────────────────────────────────────────────────────────── */
 async function viewReportCard() {
   const rawPin = (document.getElementById('pinInput')?.value || '').replace(/\D/g, '');
-  const termId = window._chosenTermId;
-  const errEl  = document.getElementById('pinErr');
-  const btn    = document.getElementById('viewBtn');
+  const termId = window._chosenTermId||document.getElementById('gateTermSel')?.value;
+  const errEl  = document.getElementById(resultAccessMethod==='scratch_card'?'pinErr':'accountResultErr');
+  const btn    = document.getElementById('viewBtn')||document.getElementById('termContinueBtn');
+  if(!errEl||!btn)return;
   errEl.style.display = 'none';
 
   /* Validate */
-  if (!rawPin || rawPin.length !== 12) {
+  if (resultAccessMethod==='scratch_card'&&(!rawPin || rawPin.length !== 12)) {
     errEl.textContent = 'PIN must be exactly 12 digits (XXXX-XXXX-XXXX).';
     errEl.style.display = 'block'; return;
   }
@@ -362,7 +369,9 @@ async function viewReportCard() {
   btn.textContent = '⏳ Generating Report Card…';
 
   try {
-    /* 1 ── Validate scratch card via RPC */
+    let finalTermId=termId,maxUses=null,usesLeft=null,expired=false,report=null,termRow=null,studentData=null;
+    if(resultAccessMethod==='scratch_card'){
+    /* 1 ── Consume a result card through the scoped RPC */
     const serialNo = (document.getElementById('serialNo')?.value || '').trim().toUpperCase();
     const { data: useResult, error: useErr } = await db.rpc('use_scratch_card', {
       p_pin:        rawPin,
@@ -375,59 +384,35 @@ async function viewReportCard() {
     if (useErr) throw new Error(useErr.message);
     if (useResult?.error) throw new Error(useResult.error);
 
-    const finalTermId = useResult.term_id || termId;
-    const maxUses     = useResult.max_uses;
-    const usesLeft    = useResult.uses_left;
-    const expired     = useResult.now_expired;
+    finalTermId = useResult.term_id || termId;
+    maxUses     = useResult.max_uses;
+    usesLeft    = useResult.uses_left;
+    expired     = useResult.now_expired;
+    report      = useResult.report;
+    termRow     = useResult.term;
+    studentData = useResult.student;
+    }else{
+      const{data:reportResult,error:reportError}=await db.rpc('get_student_result_report',{
+        p_portal_token:ctx.session.portal_token,p_term_id:termId
+      });
+      if(reportError)throw new Error(reportError.message);
+      if(reportResult?.error||!reportResult?.ok)throw new Error(reportResult?.error||'Could not load this report.');
+      report=reportResult.report;termRow=reportResult.term;studentData=reportResult.student;
+    }
 
-    const schoolId  = ctx.session.school_id;
     const studentId = ctx.session.id;
+    if(!report?.results?.length)throw new Error(`No results found for this ${periodWord.toLowerCase()}. Please contact your school admin.`);
 
-    /* 2 ── Parallel data fetch */
-    const [schoolData, scaleData, examsData, termRow, enrData, studentData] =
-      await Promise.all([
-        db.from('schools')
-          .select(`name, logo_url, address, state, lga, phone, email,
-                   affiliation_no, school_type,
-                   vp_signature_url, exam_officer_signature_url,
-                   principal_signature_url, class_teacher_signature_url`)
-          .eq('id', schoolId).single().then(r => r.data),
-
-        db.from('grading_scales')
-          .select('*').eq('school_id', schoolId)
-          .order('min_score', { ascending: false })
-          .then(r => r.data || []),
-
-        db.from('exams')
-          .select('*').eq('school_id', schoolId).eq('term_id', finalTermId)
-          .order('name').then(r => r.data || []),
-
-        db.from('terms')
-          .select('*, academic_years(label)')
-          .eq('id', finalTermId).single().then(r => r.data),
-
-        db.from('enrollments')
-          .select('class_id, classes(id, name, level, section, school_id)')
-          .eq('student_id', studentId).eq('term_id', finalTermId)
-          .maybeSingle().then(r => r.data),
-
-        db.from('students')
-          .select(`id, full_name, admission_no, roll_no, mother_name,
-                   father_name, guardian_name, scholar_no,
-                   dob, date_of_birth, photo_url, passport_url, avatar_url, school_id`)
-          .eq('id', studentId).single().then(r => r.data),
-      ]);
-
-    /* 3 ── Hydrate engine state */
-    _school        = schoolData;
-    _scale         = scaleData;
-    _exams         = examsData;
+    /* Hydrate report engine from the server-scoped response; avoid anon reads. */
+    _school        = report.school;
+    _scale         = report.grading||[];
+    _exams         = null;
     _term          = termRow;
-    _classRow      = enrData?.classes || null;
+    _classRow      = report.class||null;
     _classSubjects = null;
-    _bulkResults   = null;
-    _bulkAtt       = null;
-    _bulkAffective = null;
+    _bulkResults   = report.results;
+    _bulkAtt       = report.attendance||[];
+    _bulkAffective = report.affective?[report.affective]:[];
 
     /* 4 ── Build card (same function as VP / Exam Officer view) */
     const student  = studentData || {
@@ -443,7 +428,9 @@ async function viewReportCard() {
 
     /* 5 ── Usage banner */
     const pLabel = termRow?.name || periodWord;
-    document.getElementById('usageBanner').innerHTML = expired
+    document.getElementById('usageBanner').innerHTML = resultAccessMethod==='account_login'
+      ? '<div class="usage-ok no-print">✅ Report opened through your student account.</div>'
+      : expired
       ? `<div class="usage-exp no-print">
            ⚠️ <strong>This scratch card has expired.</strong>
            All ${maxUses} permitted checks have been used.
@@ -457,7 +444,7 @@ async function viewReportCard() {
 
     /* 6 ── Show card */
     document.getElementById('cardContent').innerHTML    = cardHtml;
-    document.getElementById('stepPin').style.display    = 'none';
+    const pinStep=document.getElementById('stepPin');if(pinStep)pinStep.style.display='none';
     document.getElementById('reportOutput').style.display = 'block';
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
@@ -465,8 +452,8 @@ async function viewReportCard() {
     errEl.textContent   = err.message;
     errEl.style.display = 'block';
   } finally {
-    btn.disabled    = false;
-    btn.textContent = '🎓 View My Report Card';
+    btn.disabled = false;
+    btn.textContent = resultAccessMethod==='scratch_card'?'🎓 View My Report Card':'View My Report Card';
   }
 }
 </script>

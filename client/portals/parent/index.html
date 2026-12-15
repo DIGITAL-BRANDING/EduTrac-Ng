@@ -95,7 +95,7 @@
 <script src="/js/config.js"></script>
 <script src="/js/supabase.js"></script>
 <script>
-let parentUser, children = [], currentTerm;
+let parentUser, children = [], currentTerm, resultAccessMethod='scratch_card';
 function escapeParentHtml(value){return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
 
 (async () => {
@@ -106,6 +106,12 @@ function escapeParentHtml(value){return String(value??'').replace(/[&<>"']/g,cha
 
   document.getElementById('parentName').textContent = parentUser.full_name || 'Parent';
   const sid = parentUser.school_id;
+  const{data:schoolConfig,error:configError}=await db.rpc('get_public_admission_config',{p_school_id:sid});
+  if(configError||!schoolConfig?.ok){
+    document.getElementById('parentDash').innerHTML='<div class="et-empty"><p>School portal settings could not be loaded. Please refresh or contact the school office.</p></div>';
+    return;
+  }
+  resultAccessMethod=schoolConfig.school.results_method||'scratch_card';
 
   const [{ data: trm }, { data: links, error: linksError }] = await Promise.all([
     db.from('terms').select('*').eq('school_id', sid).eq('is_current', true).maybeSingle(),
@@ -168,7 +174,7 @@ async function showChild(idx, btn) {
   const [paymentRes, attendanceRes, resultsRes] = await Promise.all([
     db.from('payments').select('amount_paid').eq('school_id', sid).eq('student_id', s.id),
     db.from('attendance').select('status').eq('school_id', sid).eq('student_id', s.id),
-    currentTerm
+    currentTerm&&resultAccessMethod==='account_login'
       ? db.from('results').select('total_score').eq('school_id', sid).eq('student_id', s.id).eq('term_id', currentTerm.id)
       : { data: [] },
   ]);
@@ -204,13 +210,13 @@ async function showChild(idx, btn) {
         <div class="kpi-box-val" style="color:#16a34a;">₦${totalPaid.toLocaleString('en-NG')}</div>
         <div class="kpi-box-lbl">Fees Paid</div>
       </div>
-      <div class="kpi-box">
+      ${resultAccessMethod==='account_login'?`<div class="kpi-box">
         <div class="kpi-box-val" style="color:#9333ea;">${avgScore !== null ? avgScore+'%' : '—'}</div>
         <div class="kpi-box-lbl">Avg Score (this term)</div>
-      </div>
+      </div>`:`<div class="kpi-box"><div class="kpi-box-val">🎫</div><div class="kpi-box-lbl">Results require a scratch card</div></div>`}
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">
-      <a href="results.html" class="btn btn--secondary" style="text-align:center;">View Results</a>
+      <a href="${resultAccessMethod==='account_login'?'results.html':'result-checker.html'}" class="btn btn--secondary" style="text-align:center;">${resultAccessMethod==='account_login'?'View Results':'Check result with card'}</a>
       <a href="attendance.html" class="btn btn--secondary" style="text-align:center;">Attendance</a>
       <a href="fees.html" class="btn btn--secondary" style="text-align:center;">Fee Statement</a>
     </div>

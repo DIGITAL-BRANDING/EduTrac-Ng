@@ -28,7 +28,11 @@ function requireStudentAuth() {
   return s;
 }
 
-function studentLogout() {
+async function studentLogout() {
+  const session=getStudentSession();
+  if(session?.portal_token){
+    try{await db.rpc('revoke_student_portal_session',{p_portal_token:session.portal_token});}catch{}
+  }
   sessionStorage.removeItem('et_student_session');
   window.location.replace('login.html');
 }

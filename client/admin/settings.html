@@ -86,6 +86,7 @@ function renderPage(){
     <div class="page-header"><h1>Settings</h1><p>School identity, academic sessions, grading and portal controls</p></div>
     <div class="tabs" style="overflow-x:auto;white-space:nowrap;">
       <button class="tab active" onclick="showTab('school',this)">${tabIcon('school')}School &amp; Logo</button>
+      <button class="tab" onclick="showTab('website',this)">Public Website</button>
       <button class="tab" onclick="showTab('academic',this)">${tabIcon('programs')}Academic Structure</button>
       <button class="tab" onclick="showTab('terms',this)">${tabIcon('terms')}${sl}</button>
       <button class="tab" onclick="showTab('grading',this)">${tabIcon('grading')}Grading</button>
@@ -137,7 +138,7 @@ async function showTab(tab, btn){
   if(btn) btn.classList.add('active');
   document.getElementById('settingsContent').innerHTML='<div style="padding:24px;text-align:center;color:var(--ink-3);">Loading…</div>';
   await ({school:renderSchool,academic:renderAcademicPointer,terms:renderTerms,grading:renderGrading,
-    exams:renderExams,portals:renderPortalControls,stuaccounts:renderStudentAccounts})[tab]?.();
+    website:renderLandingPage,exams:renderExams,portals:renderPortalControls,stuaccounts:renderStudentAccounts})[tab]?.();
 }
 
 async function loadAll(){
@@ -671,6 +672,16 @@ async function renderPortalControls(){
   let{data:ds}=await db.from('dashboard_settings').select('*').eq('school_id',currentUser.school_id).maybeSingle();
   if(!ds){ const{data:c}=await db.from('dashboard_settings').insert({school_id:currentUser.school_id}).select().single(); ds=c||{}; }
   dashSettings=ds;
+  const{data:schoolRow,error:schoolErr}=await db.from('schools').select('settings').eq('id',currentUser.school_id).single();
+  if(schoolErr){toast('Could not load school access settings: '+schoolErr.message,'error');return;}
+  const accessSettings=schoolRow?.settings||{};
+  const admissionMode=accessSettings.admission_method||'scratch_card';
+  const resultMode=accessSettings.results_method||'scratch_card';
+  const option=(name,value,title,description,current)=>`
+    <label style="display:flex;gap:12px;align-items:flex-start;padding:14px;border:1.5px solid ${current===value?'var(--primary)':'var(--border)'};border-radius:10px;background:${current===value?'var(--primary-light)':'var(--surface,#fff)'};cursor:pointer;margin:8px 0;">
+      <input type="radio" name="${name}" value="${value}" ${current===value?'checked':''} onchange="saveAccessMethod('${name}','${value}')" style="margin-top:3px;accent-color:var(--primary);">
+      <span><strong style="display:block;font-size:13px;">${title}</strong><small style="display:block;color:var(--ink-3);line-height:1.5;margin-top:3px;">${description}</small></span>
+    </label>`;
   const tog=(key,label,desc)=>`
     <div class="toggle-row">
       <div><div style="font-size:14px;font-weight:500;">${label}</div>
@@ -678,7 +689,22 @@ async function renderPortalControls(){
       <label class="toggle"><input type="checkbox" ${ds[key]!==false?'checked':''} onchange="saveDash('${key}',this.checked)"><span class="slider"></span></label>
     </div>`;
   document.getElementById('settingsContent').innerHTML=`
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;max-width:960px;">
+    <div class="card" style="max-width:960px;margin-bottom:16px;">
+      <div class="card__header"><span class="card__title">Admissions &amp; Results Access</span></div>
+      <p style="font-size:13px;color:var(--ink-3);line-height:1.6;margin:4px 0 14px;">Choose each access method independently. Unspent cards stay saved if you switch away and can be used again if you switch back; while online mode is active, card transactions are paused.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;">
+        <section><h3 style="font-size:14px;margin:0 0 8px;">Student admission</h3>
+          ${option('admission_method','scratch_card','Scratch card registration','Applicants enter a registration card PIN. Each card is accepted once.',admissionMode)}
+          ${option('admission_method','online_form','Online application form','Applicants submit the form without buying a scratch card.',admissionMode)}
+        </section>
+        <section><h3 style="font-size:14px;margin:0 0 8px;">Result access</h3>
+          ${option('results_method','scratch_card','Result scratch cards','Each result card allows three checks and is locked to one student and one term.',resultMode)}
+          ${option('results_method','account_login','Student/parent login','Signed-in students and linked parents view results from their portals without a card.',resultMode)}
+        </section>
+      </div>
+      <div id="accessModeStatus" aria-live="polite" style="font-size:12px;color:var(--ink-3);min-height:18px;margin-top:8px;"></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px;max-width:960px;">
       <div class="card">
         <div class="card__header"><span class="card__title"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:5px;vertical-align:-2px;"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg> Teacher Portal</span></div>
         ${tog('teacher_see_attendance','Attendance','Can take & view attendance')}
@@ -706,6 +732,105 @@ async function saveDash(key,value){
   const{error}=await db.from('dashboard_settings').update({[key]:value,updated_at:new Date().toISOString()}).eq('school_id',currentUser.school_id);
   if(error){toast(error.message,'error');return;}
   dashSettings[key]=value; toast('Setting saved!','success');
+}
+
+async function saveAccessMethod(key,value){
+  const allowed={admission_method:['scratch_card','online_form'],results_method:['scratch_card','account_login']};
+  if(!allowed[key]?.includes(value))return;
+  const status=document.getElementById('accessModeStatus');
+  if(status)status.textContent='Saving…';
+  const{data:school,error:readErr}=await db.from('schools').select('settings').eq('id',currentUser.school_id).single();
+  if(readErr){if(status)status.textContent='Could not read school settings.';toast(readErr.message,'error');return;}
+  const nextSettings={...(school?.settings||{}),[key]:value};
+  const{error}=await db.from('schools').update({settings:nextSettings}).eq('id',currentUser.school_id).select('id').single();
+  if(error){if(status)status.textContent='The setting was not saved.';toast(error.message,'error');await renderPortalControls();return;}
+  if(status)status.textContent='Saved. New applications or result requests will use this method.';
+  toast('Access method saved.','success');
+}
+
+async function renderLandingPage(){
+  const{data:school,error}=await db.from('schools').select('id,name,settings,phone,email,address,logo_url').eq('id',currentUser.school_id).single();
+  if(error){toast('Could not load website settings: '+error.message,'error');return;}
+  const page=school.settings?.landing_page||{};
+  document.getElementById('settingsContent').innerHTML=`
+    <div class="card" style="max-width:900px;">
+      <div class="card__header" style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;">
+        <span class="card__title">School Public Website</span>
+        <a class="btn btn--secondary btn--sm" target="_blank" rel="noopener" href="../school.html?school_id=${school.id}">Preview website ↗</a>
+      </div>
+      <p style="font-size:12px;color:var(--ink-3);word-break:break-all;">Share link: <code id="schoolSiteUrl">${location.origin}/school.html?school_id=${school.id}</code> <button class="btn btn--ghost btn--sm" onclick="copySchoolSiteLink()">Copy link</button></p>
+      <p style="font-size:13px;color:var(--ink-3);line-height:1.6;">Edit the school information shown on its public landing page. Text is escaped before display; HTML and scripts are not accepted.</p>
+      <div class="form-grid">
+        <div class="form-group"><label class="form-label">Hero heading</label><input id="lpTitle" class="form-control" maxlength="100" placeholder="Welcome to our school"></div>
+        <div class="form-group"><label class="form-label">Short tagline</label><input id="lpTagline" class="form-control" maxlength="140" placeholder="Learning today, leading tomorrow"></div>
+      </div>
+      <div class="form-group"><label class="form-label">Welcome message</label><textarea id="lpIntro" class="form-control" rows="3" maxlength="500" placeholder="Tell families what makes your school special."></textarea></div>
+      <div class="form-grid"><div class="form-group"><label class="form-label">Admission button text</label><input id="lpApplyButton" class="form-control" maxlength="40" placeholder="Apply for admission"></div><div class="form-group"><label class="form-label">Contact button text</label><input id="lpContactButton" class="form-control" maxlength="40" placeholder="Contact the school"></div></div>
+      <div class="form-group"><label class="form-label">About section heading</label><input id="lpAboutHeading" class="form-control" maxlength="100" placeholder="About our school"></div>
+      <div class="form-group"><label class="form-label">About the school</label><textarea id="lpAbout" class="form-control" rows="5" maxlength="1600" placeholder="Describe your school, teaching approach and community."></textarea></div>
+      <h3 style="font-size:14px;margin:18px 0 8px;">Highlights</h3>
+      <div class="form-grid">${[1,2,3].map(i=>`<div><div class="form-group"><label class="form-label">Highlight ${i} heading</label><input id="lpFeature${i}Title" class="form-control" maxlength="80"></div><div class="form-group"><label class="form-label">Highlight ${i} text</label><textarea id="lpFeature${i}Text" class="form-control" rows="2" maxlength="220"></textarea></div></div>`).join('')}</div>
+      <div class="form-grid"><div class="form-group"><label class="form-label">Portal section heading</label><input id="lpPortalsHeading" class="form-control" maxlength="80"></div><div class="form-group"><label class="form-label">Portal section text</label><input id="lpPortalsIntro" class="form-control" maxlength="220"></div></div>
+      <div class="form-grid">${['Staff/admin','Student','Parent','Results'].map((label,i)=>`<div class="form-group"><label class="form-label">${label} portal button</label><input id="lpPortalLabel${i+1}" class="form-control" maxlength="45"></div>`).join('')}</div>
+      <div class="form-grid"><div class="form-group"><label class="form-label">Contact section heading</label><input id="lpContactHeading" class="form-control" maxlength="100"></div><div class="form-group"><label class="form-label">Contact section text</label><input id="lpContactIntro" class="form-control" maxlength="220"></div></div>
+      <div class="form-grid">${['Phone','Email','WhatsApp','Location'].map((label,i)=>`<div class="form-group"><label class="form-label">${label} contact label</label><input id="lpContactLabel${i+1}" class="form-control" maxlength="45"></div>`).join('')}</div>
+      <div class="form-grid">
+        <div class="form-group"><label class="form-label">Admissions notice</label><input id="lpAdmissionNote" class="form-control" maxlength="180" placeholder="Applications are now open"></div>
+        <div class="form-group"><label class="form-label">Hero image URL (HTTPS)</label><input id="lpHeroImage" class="form-control" type="url" maxlength="500" placeholder="https://example.com/school.jpg"></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-group"><label class="form-label">Contact phone</label><input id="lpPhone" class="form-control" maxlength="40"></div>
+        <div class="form-group"><label class="form-label">Contact email</label><input id="lpEmail" class="form-control" type="email" maxlength="200"></div>
+        <div class="form-group"><label class="form-label">WhatsApp number (international format)</label><input id="lpWhatsapp" class="form-control" maxlength="20" placeholder="2348012345678"></div>
+      </div>
+      <div id="landingSaveStatus" aria-live="polite" style="font-size:12px;color:var(--ink-3);margin:8px 0;"></div>
+      <button class="btn btn--primary" onclick="saveLandingPage()">Save &amp; publish</button>
+    </div>`;
+  const values={lpTitle:page.title||'',lpTagline:page.tagline||'',lpIntro:page.intro||'',lpAboutHeading:page.about_heading||'',lpAbout:page.about||'',lpAdmissionNote:page.admission_note||'',lpApplyButton:page.apply_button_text||'',lpContactButton:page.contact_button_text||'',lpPortalsHeading:page.portals_heading||'',lpPortalsIntro:page.portals_intro||'',lpContactHeading:page.contact_heading||'',lpContactIntro:page.contact_intro||'',lpHeroImage:page.hero_image_url||'',lpPhone:page.contact_phone||school.phone||'',lpEmail:page.contact_email||school.email||'',lpWhatsapp:page.whatsapp||''};
+  ['staff_portal','student_portal','parent_portal','result_portal'].forEach((key,i)=>values['lpPortalLabel'+(i+1)]=page[key+'_label']||'');
+  ['phone','email','whatsapp','location'].forEach((key,i)=>values['lpContactLabel'+(i+1)]=page[key+'_label']||'');
+  [1,2,3].forEach(i=>{values['lpFeature'+i+'Title']=page['feature'+i+'_title']||'';values['lpFeature'+i+'Text']=page['feature'+i+'_text']||'';});
+  Object.entries(values).forEach(([id,value])=>{document.getElementById(id).value=value;});
+}
+
+async function saveLandingPage(){
+  const status=document.getElementById('landingSaveStatus');
+  const image=document.getElementById('lpHeroImage').value.trim();
+  if(image){try{if(new URL(image).protocol!=='https:')throw new Error('https');}catch{toast('Enter a valid HTTPS image URL.','error');return;}}
+  const{data:school,error:readErr}=await db.from('schools').select('settings').eq('id',currentUser.school_id).single();
+  if(readErr){toast(readErr.message,'error');return;}
+  const landing_page={
+    title:document.getElementById('lpTitle').value.trim().slice(0,100),
+    tagline:document.getElementById('lpTagline').value.trim().slice(0,140),
+    intro:document.getElementById('lpIntro').value.trim().slice(0,500),
+    about_heading:document.getElementById('lpAboutHeading').value.trim().slice(0,100),
+    about:document.getElementById('lpAbout').value.trim().slice(0,1600),
+    apply_button_text:document.getElementById('lpApplyButton').value.trim().slice(0,40),
+    contact_button_text:document.getElementById('lpContactButton').value.trim().slice(0,40),
+    portals_heading:document.getElementById('lpPortalsHeading').value.trim().slice(0,80),
+    portals_intro:document.getElementById('lpPortalsIntro').value.trim().slice(0,220),
+    contact_heading:document.getElementById('lpContactHeading').value.trim().slice(0,100),
+    contact_intro:document.getElementById('lpContactIntro').value.trim().slice(0,220),
+    admission_note:document.getElementById('lpAdmissionNote').value.trim().slice(0,180),
+    hero_image_url:image,
+    contact_phone:document.getElementById('lpPhone').value.trim().slice(0,40),
+    contact_email:document.getElementById('lpEmail').value.trim().slice(0,200),
+    whatsapp:document.getElementById('lpWhatsapp').value.replace(/\D/g,'').slice(0,20)
+  };
+  [1,2,3].forEach(i=>{landing_page['feature'+i+'_title']=document.getElementById('lpFeature'+i+'Title').value.trim().slice(0,80);landing_page['feature'+i+'_text']=document.getElementById('lpFeature'+i+'Text').value.trim().slice(0,220);});
+  ['staff_portal','student_portal','parent_portal','result_portal'].forEach((key,i)=>landing_page[key+'_label']=document.getElementById('lpPortalLabel'+(i+1)).value.trim().slice(0,45));
+  ['phone','email','whatsapp','location'].forEach((key,i)=>landing_page[key+'_label']=document.getElementById('lpContactLabel'+(i+1)).value.trim().slice(0,45));
+  if(status)status.textContent='Publishing…';
+  const{error}=await db.from('schools').update({settings:{...(school?.settings||{}),landing_page}}).eq('id',currentUser.school_id).select('id').single();
+  if(error){if(status)status.textContent='Could not publish changes.';toast(error.message,'error');return;}
+  if(status)status.textContent='Published. The public website now shows these changes.';
+  toast('School website published.','success');
+}
+
+async function copySchoolSiteLink(){
+  const link=document.getElementById('schoolSiteUrl')?.textContent||'';
+  try{await navigator.clipboard.writeText(link);toast('School website link copied.','success');}
+  catch{toast('Copy this link: '+link,'info');}
 }
 
 // ═══════════════════════════════════════════════════════════════

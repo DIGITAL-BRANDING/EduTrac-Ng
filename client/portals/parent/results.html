@@ -29,6 +29,21 @@ let currentUser, children = [], currentTerm, gradingScale = [];
   currentUser = await initPage(['parent'], 'Results', 'results');
   if (!currentUser) return;
 
+  const{data:accessData,error:accessError}=await db.rpc('get_public_admission_config',{p_school_id:currentUser.school_id});
+  if(accessError||!accessData?.ok){
+    document.getElementById('pageBody').innerHTML='<div class="card"><h2>Results are unavailable</h2><p>We could not load your school result-access settings. Please try again or contact the school office.</p></div>';
+    return;
+  }
+  if(accessData.school.results_method==='scratch_card'){
+    const schoolName=String(accessData.school.name||'Your school').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    document.getElementById('pageBody').innerHTML=`<div class="card" style="max-width:680px;margin:20px auto;text-align:center;padding:32px;">
+      <div style="font-size:42px;margin-bottom:8px;">🎫</div><h2>Results use scratch cards</h2>
+      <p style="color:var(--ink-3);line-height:1.7;">${schoolName} currently provides result access with a result scratch card. Get one from the school office, then enter its serial number and PIN.</p>
+      <a class="btn btn--primary" href="result-checker.html">Check results with a card</a>
+    </div>`;
+    return;
+  }
+
   const [{ data: links }, { data: term }, { data: scale }] = await Promise.all([
     db.from('parent_students')
       .select('students(id,full_name,admission_no,enrollments(class_id,classes(name)))')

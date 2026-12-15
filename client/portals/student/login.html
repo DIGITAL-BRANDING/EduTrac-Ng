@@ -136,13 +136,10 @@ try { localStorage.removeItem('et_student_session'); } catch {}
   const schoolId = new URLSearchParams(location.search).get('school');
 
   if (schoolId) {
-    // Came via school-specific link — resolve immediately, skip step 1
-    const { data: school } = await db.from('schools')
-      .select('id, name, logo_url, is_active, state, lga')
-      .eq('id', schoolId).maybeSingle();
-
-    if (school && school.is_active) {
-      selectSchool(school);
+    // Came via school-specific landing page — resolve through the public RPC.
+    const { data: config } = await db.rpc('get_public_admission_config',{p_school_id:schoolId});
+    if (config?.ok && config.school) {
+      selectSchool(config.school);
       return;
     }
     // Invalid/inactive — fall through to search step
@@ -260,7 +257,7 @@ async function studentLogin() {
   btn.disabled = true; btn.textContent = 'Signing in…';
 
   try {
-    const { data: result, error } = await db.rpc('verify_student_login', {
+    const { data: result, error } = await db.rpc('student_login_with_portal_session', {
       p_admission_no: admNo,
       p_pin:          pin,
       p_school_id:    currentSchoolId   // scoped to this school only
@@ -276,6 +273,7 @@ async function studentLogin() {
       admission_no: result.admission_no,
       photo_url:    result.photo_url || null,
       gender:       result.gender    || null,
+      portal_token: result.portal_token || null,
       logged_in_at: new Date().toISOString()
     };
     sessionStorage.setItem('et_student_session', JSON.stringify(studentSession));

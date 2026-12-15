@@ -380,6 +380,10 @@ function goToStep(n) {
   if (preSchoolId) {
     const found = allSchools.find(s => s.id === preSchoolId);
     if (found) { currentSchoolObj = found; currentSchoolId = found.id; }
+    else {
+      const{data:config}=await db.rpc('get_public_admission_config',{p_school_id:preSchoolId});
+      if(config?.ok){currentSchoolObj=config.school;currentSchoolId=config.school.id;}
+    }
   }
 
   goToStep(1);
@@ -467,6 +471,10 @@ async function validateCard() {
     if (schoolIdFromCard && !currentSchoolId) {
       const found = allSchools.find(s => s.id === schoolIdFromCard);
       if (found) { currentSchoolObj = found; currentSchoolId = found.id; }
+      else {
+        const{data:config}=await db.rpc('get_public_admission_config',{p_school_id:schoolIdFromCard});
+        if(config?.ok){currentSchoolObj=config.school;currentSchoolId=config.school.id;}
+      }
     }
 
     // If we already have a school confirmed (URL param or card-scoped), skip school step
@@ -605,10 +613,12 @@ async function loadSchoolTerms(schoolId, schoolName) {
   termSel.innerHTML = '<option value="">Loading…</option>';
   goToStep(3);
 
-  const { data: terms } = await db.from('terms')
-    .select('id,name,is_current,results_published')
-    .eq('school_id', schoolId)
-    .order('created_at', { ascending: false });
+  const { data: terms, error: termsErr } = await db.rpc('get_public_school_terms', { p_school_id: schoolId });
+  if(termsErr){
+    termSel.innerHTML='<option value="">Could not load terms. Please retry.</option>';
+    document.getElementById('termErr').textContent=termsErr.message;
+    return;
+  }
   schoolTerms = terms || [];
 
   const label = detectPeriodLabel(schoolTerms);
@@ -726,63 +736,21 @@ async function checkResult() {
     if (!student) throw new Error('Student data not returned. Please contact your school admin.');
 
     const studentId = student.id;
-    const [{ data: results }, { data: grading }, { data: affective }, { data: _subjects }, { data: attendance }] = await Promise.all([
-      db.from('results')
-        .select('score,subject_id,exam_id,subjects(id,name,code),exams(id,name,max_score,weight)')
-        .eq('student_id', studentId).eq('term_id', termId),
-      db.from('grading_scales')
-        .select('*').eq('school_id', currentSchoolId).order('min_score', { ascending: false }),
-      db.from('affective_domain')
-        .select('*').eq('student_id', studentId).eq('term_id', termId).maybeSingle(),
-      db.from('subjects').select('id,name,code').eq('school_id', currentSchoolId),
-      db.from('attendance')
-        .select('status,date').eq('student_id', studentId).eq('term_id', termId),
-    ]);
-
-    // Patch subject references
-    const subjectLookup = {};
-    (_subjects || []).forEach(s => { subjectLookup[s.id] = s; });
-    (results || []).forEach(r => {
-      if (!r.subjects && subjectLookup[r.subject_id]) r.subjects = subjectLookup[r.subject_id];
-      if (!r.exams) r.exams = { id: r.exam_id, name: 'Score', max_score: 100, weight: 1 };
-    });
-
-    // Class position
-    let positionStr = '—';
-    let classRow = null;
-    try {
-      const { data: enrData } = await db.from('enrollments')
-        .select('class_id,classes(id,name,level,section)')
-        .eq('student_id', studentId).eq('term_id', termId).maybeSingle();
-      classRow = enrData?.classes || null;
-      if (enrData?.class_id) {
-        const { data: posData } = await db.rpc('class_positions', {
-          p_class_id: enrData.class_id, p_term_id: termId
-        });
-        const pos = (posData || []).find(p => p.student_id === studentId);
-        if (pos) positionStr = getOrdinalSuffix(pos.position) + ' / ' + pos.out_of;
-      }
-    } catch {}
-
-    // Fetch full school detail
-    let schoolDetail = school || currentSchoolObj;
-    try {
-      const { data: sd } = await db.from('schools')
-        .select('name,logo_url,address,state,lga,phone,email,affiliation_no,principal_signature_url,class_teacher_signature_url,exam_officer_signature_url')
-        .eq('id', currentSchoolId).maybeSingle();
-      if (sd) schoolDetail = { ...schoolDetail, ...sd };
-    } catch {}
+    const report = useResult.report || {};
+    if (!Array.isArray(report.results) || report.results.length === 0) {
+      throw new Error('No results found for this student this term. Please contact your school admin.');
+    }
 
     // Hydrate engine state
-    _school        = schoolDetail;
-    _scale         = grading || [];
-    _term          = term;
-    _classRow      = classRow;
+    _school        = report.school || school || currentSchoolObj;
+    _scale         = report.grading || [];
+    _term          = report.term || term;
+    _classRow      = report.class || null;
     _exams         = null;
     _classSubjects = null;
-    _bulkResults   = null;
-    _bulkAtt       = null;
-    _bulkAffective = null;
+    _bulkResults   = report.results;
+    _bulkAtt       = report.attendance || [];
+    _bulkAffective = report.affective ? [report.affective] : [];
 
     // Usage banner
     const bannerEl = document.getElementById('usageBanner');

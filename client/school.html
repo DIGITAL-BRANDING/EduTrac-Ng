@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0a6e3f">
+  <title>School | EduTrac NG</title>
+  <style>
+    :root{--green:#0a6e3f;--deep:#073d28;--gold:#f0c45c;--ink:#14251d;--muted:#607167;--paper:#f6faf7;--line:#e1ebe4}
+    *{box-sizing:border-box}body{margin:0;background:white;color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+    a{color:inherit}.wrap{width:min(1120px,calc(100% - 36px));margin:auto}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0}.brand{display:flex;align-items:center;gap:12px;font-weight:850}.brand img{width:48px;height:48px;object-fit:cover;border-radius:12px;background:var(--paper)}.brand-name{font-size:16px}.top a{text-decoration:none}.pill{border:1px solid var(--line);padding:9px 14px;border-radius:999px;font-weight:700;color:var(--green)}
+    .hero{min-height:480px;display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:35px;padding:56px 7%;border-radius:28px;background:linear-gradient(120deg,#073d28,#0a6e3f);color:white;position:relative;overflow:hidden}
+    .hero-copy{position:relative;z-index:1}.eyebrow{color:#ffe08a;font-weight:800;letter-spacing:.12em;text-transform:uppercase;font-size:12px}.hero h1{font-size:clamp(36px,6vw,64px);line-height:1.02;letter-spacing:-.04em;margin:14px 0}.hero p{max-width:600px;color:#e2efe7;font-size:17px}.cta-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:800;min-height:46px}.btn.gold{background:var(--gold);color:#24351c}.btn.light{border:1px solid #ffffff77;color:white}.hero-image{width:100%;height:330px;object-fit:cover;border-radius:24px;border:6px solid #ffffff25;box-shadow:0 20px 60px #001c1166}.hero-fallback{height:300px;display:grid;place-items:center;font-size:110px;opacity:.85}
+    .notice{display:none;margin:18px 0 0;padding:10px 14px;border-radius:10px;background:#fff3ce;color:#694b00;font-weight:700}.section{padding:62px 0}.section h2{font-size:clamp(26px,4vw,38px);line-height:1.15;margin:0 0 16px}.about{max-width:820px;color:var(--muted);white-space:pre-line}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.tile{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:22px}.tile h3{margin:0 0 6px;font-size:17px}.tile p{margin:0;color:var(--muted);font-size:14px}.actions{background:var(--paper);border-block:1px solid var(--line)}.portal-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.portal{padding:18px;border-radius:14px;background:#fff;border:1px solid var(--line);text-decoration:none;font-weight:800}.portal span{display:block;font-size:24px;margin-bottom:5px}.contact{display:grid;grid-template-columns:1fr 1fr;gap:16px}.contact a{display:block;text-decoration:none;background:var(--paper);padding:18px;border:1px solid var(--line);border-radius:12px}.contact small{display:block;color:var(--muted)}footer{background:#10251b;color:#dce9e0;padding:24px 0;font-size:13px}
+    @media(max-width:760px){.hero{grid-template-columns:1fr;padding:36px 24px;min-height:0}.hero-image{height:230px;grid-row:1}.hero-fallback{height:170px;grid-row:1}.grid{grid-template-columns:1fr}.portal-grid{grid-template-columns:repeat(2,1fr)}.contact{grid-template-columns:1fr}.section{padding:44px 0}.wrap{width:min(100% - 24px,1120px)}.top{padding:12px 0}.hero p{font-size:15px}}
+  </style>
+</head>
+<body>
+  <header class="wrap top"><div class="brand" id="brand"><span class="brand-name">EduTrac NG</span></div><a class="pill" href="login.html">Staff &amp; Parent Login</a></header>
+  <main id="content"><div class="wrap" style="padding:80px 0;color:#607167">Loading school website…</div></main>
+  <footer><div class="wrap" id="footerText">Powered by EduTrac NG</div></footer>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
+  <script src="js/config.js"></script>
+  <script src="js/supabase.js"></script>
+  <script>
+    const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const safeHttps=v=>{try{const u=new URL(v);return u.protocol==='https:'?u.href:'';}catch{return'';}};
+    (async()=>{
+      const schoolId=new URLSearchParams(location.search).get('school_id');
+      if(!schoolId){document.getElementById('content').innerHTML='<div class="wrap section"><h1>School website not found</h1><p>Open this page from your school’s official EduTrac NG link.</p></div>';return;}
+      const{data,error}=await db.rpc('get_public_admission_config',{p_school_id:schoolId});
+      if(error||!data?.ok){document.getElementById('content').innerHTML='<div class="wrap section"><h1>School website unavailable</h1><p>Please try again later or contact EduTrac NG support.</p></div>';return;}
+      const s=data.school,page=s.landing_page||{},name=s.name||'Our School';
+      const logo=safeHttps(s.logo_url),image=safeHttps(page.hero_image_url);
+      const applyUrl=s.admission_method==='online_form'?`student-application.html?school_id=${encodeURIComponent(s.id)}`:'student-application.html';
+      const resultUrl=s.results_method==='account_login'?'login.html':`portals/parent/result-checker.html?school=${encodeURIComponent(s.id)}`;
+      const studentUrl=`portals/student/login.html?school=${encodeURIComponent(s.id)}`;
+      const phone=page.contact_phone||s.phone||'',email=page.contact_email||s.email||'',wa=String(page.whatsapp||'').replace(/\D/g,'');
+      const heroTitle=page.title||`Welcome to ${name}`;
+      document.title=`${name} | EduTrac NG`;
+      document.getElementById('brand').innerHTML=`${logo?`<img src="${e(logo)}" alt="">`:''}<span class="brand-name">${e(name)}</span>`;
+      document.getElementById('content').innerHTML=`
+        <div class="wrap"><div class="hero"><div class="hero-copy"><div class="eyebrow">${e(page.tagline||'Learning • Character • Excellence')}</div><h1>${e(heroTitle)}</h1><p>${e(page.intro||'A welcoming community committed to helping every learner grow, achieve and prepare for the future.')}</p><div class="cta-row"><a class="btn gold" href="${e(applyUrl)}">${e(page.apply_button_text||'Apply for admission')}</a><a class="btn light" href="#contact">${e(page.contact_button_text||'Contact the school')}</a></div>${page.admission_note?`<div class="notice" style="display:inline-block">${e(page.admission_note)}</div>`:''}</div>${image?`<img class="hero-image" src="${e(image)}" alt="${e(name)} campus">`:'<div class="hero-fallback" aria-hidden="true">🏫</div>'}</div></div>
+        <section class="section wrap"><h2>${e(page.about_heading||`About ${name}`)}</h2><p class="about">${e(page.about||s.address||'Our school provides a supportive learning environment where students can build knowledge, confidence and strong values.')}</p><div class="grid" style="margin-top:24px">${[1,2,3].map((i)=>`<article class="tile"><h3>${e(page['feature'+i+'_title']||['Quality learning','Student support','Clear communication'][i-1])}</h3><p>${e(page['feature'+i+'_text']||['Structured teaching and learning experiences designed to help students make steady progress.','A school community that works with families to support each learner’s wellbeing and success.','Families can reach the school and use the relevant EduTrac NG portal from this page.'][i-1])}</p></article>`).join('')}</div></section>
+        <section class="actions"><div class="section wrap"><h2>${e(page.portals_heading||'School portals')}</h2><p class="about" style="margin-bottom:20px">${e(page.portals_intro||'Choose the portal for your role. Staff and parents sign in with their school account.')}</p><div class="portal-grid"><a class="portal" href="login.html"><span>👩🏽‍🏫</span>${e(page.staff_portal_label||'Staff & Admin')}</a><a class="portal" href="${e(studentUrl)}"><span>🎓</span>${e(page.student_portal_label||'Student Login')}</a><a class="portal" href="login.html"><span>👨‍👩‍👧</span>${e(page.parent_portal_label||'Parent Login')}</a><a class="portal" href="${e(resultUrl)}"><span>📊</span>${e(page.result_portal_label||(data.school.results_method==='scratch_card'?'Check result with card':'Parent login for results'))}</a></div></div></section>
+        <section class="section wrap" id="contact"><h2>${e(page.contact_heading||`Contact ${name}`)}</h2><p class="about">${e(page.contact_intro||'Have a question about admission or school services? Contact the school office.')}</p><div class="contact" style="margin-top:20px">${phone?`<a href="tel:${e(phone.replace(/[^+0-9]/g,''))}"><strong>☎ ${e(page.phone_label||'Phone the school')}</strong><small>${e(phone)}</small></a>`:''}${email?`<a href="mailto:${e(email)}"><strong>✉ ${e(page.email_label||'Email the school')}</strong><small>${e(email)}</small></a>`:''}${wa?`<a href="https://wa.me/${e(wa)}" target="_blank" rel="noopener"><strong>◉ ${e(page.whatsapp_label||'WhatsApp')}</strong><small>Chat with the school office</small></a>`:''}<div><strong>${e(page.location_label||'Location')}</strong><small>${e([s.address,s.lga,s.state].filter(Boolean).join(', ')||'Contact the school for directions')}</small></div></div></section>
+      `;
+      document.getElementById('footerText').textContent=`${name} · Powered by EduTrac NG`;
+    })();
+  </script>
+</body>
+</html>
