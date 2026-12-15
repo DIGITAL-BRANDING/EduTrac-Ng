@@ -3,7 +3,7 @@
 <head>
   <link rel="icon" href="/icons/icon-96.png" type="image/png">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0a6e3f">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -444,26 +444,7 @@ async function validateCard() {
       cardType         = rpcData.card_type || 'result';
       schoolIdFromCard = rpcData.school_id || null;
     } else {
-      // ── Fallback: direct table lookup (legacy cards with null serial) ──
-      const q = db.from('scratch_cards')
-        .select('id,pin,serial_no,school_id,is_used,uses_count,max_uses,card_type')
-        .eq('pin', rawPin);
-      if (currentSchoolId) q.eq('school_id', currentSchoolId);
-      const { data: card, error: fbErr } = await q.maybeSingle();
-
-      if (fbErr || !card) {
-        throw new Error('Scratch card not found. Check your serial number and PIN, or select the correct school first.');
-      }
-      if (card.serial_no && card.serial_no.toUpperCase() !== serial) {
-        throw new Error('Serial number does not match this PIN. Please check your card.');
-      }
-      const used = card.is_used === true || Number(card.uses_count || 0) >= Number(card.max_uses || 1);
-      if (used) {
-        throw new Error('This scratch card has already been used the maximum number of times. Please get a new card from your school admin.');
-      }
-      cardId           = card.id;
-      cardType         = card.card_type || 'result';
-      schoolIdFromCard = card.school_id || null;
+      throw new Error(rpcData?.error || rpcErr?.message || 'Scratch card could not be verified. Check the serial number and PIN, then try again.');
     }
 
     if (cardType && cardType !== 'result') {

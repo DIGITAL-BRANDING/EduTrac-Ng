@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icons/icon-96.png" type="image/png">
   <meta name="theme-color" content="#0a6e3f">
@@ -11,7 +11,7 @@
   <title>Parent Portal · EduTrack NG</title>
   <link rel="stylesheet" href="../../assets/css/global.css">
   <style>
-    .parent-layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh;}
+    .parent-layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh;min-height:100dvh;}
     .parent-sidebar{background:var(--ink);color:white;padding:0;display:flex;flex-direction:column;}
     .parent-sidebar-head{padding:20px 20px 16px;border-bottom:1px solid rgba(255,255,255,.1);}
     .parent-sidebar-head h2{font-size:.95rem;font-weight:800;margin:0;color:white;}
@@ -27,7 +27,8 @@
     .stu-tab{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap;}
     .stu-tab-btn{padding:7px 16px;border-radius:8px;border:1px solid var(--border);background:transparent;cursor:pointer;font-size:.845rem;font-weight:600;color:var(--ink-3);}
     .stu-tab-btn.active{background:var(--primary);color:white;border-color:var(--primary);}
-    @media(max-width:768px){.parent-layout{grid-template-columns:1fr;} .parent-sidebar{display:none;}}
+    .parent-mobile-nav{display:none;}
+    @media(max-width:768px){.parent-layout{grid-template-columns:1fr;} .parent-sidebar{display:none;} .parent-main{min-width:0;padding:calc(16px + env(safe-area-inset-top, 0px)) 14px calc(82px + env(safe-area-inset-bottom, 0px));}.parent-mobile-nav{position:fixed;z-index:20;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:8px 6px calc(8px + env(safe-area-inset-bottom, 0px));background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -5px 18px rgba(15,23,42,.08);}.parent-mobile-nav a{display:flex;min-width:0;min-height:44px;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:5px 2px;color:var(--ink-3);text-decoration:none;font-size:.65rem;font-weight:700;}.parent-mobile-nav a.active{color:var(--primary);}.parent-mobile-nav svg{width:19px;height:19px;}}
   </style>
 </head>
 <body>
@@ -80,6 +81,13 @@
     </div>
   </main>
 </div>
+<nav class="parent-mobile-nav" aria-label="Parent navigation">
+  <a href="index.html" class="active" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+  <a href="results.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5m0 14h17M8 15l4-4 3 2 5-6"/></svg><span>Results</span></a>
+  <a href="attendance.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4m8-4v4M3 9h18m-13 4 2 2 4-4"/></svg><span>Attendance</span></a>
+  <a href="fees.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20m-15 5h4"/></svg><span>Fees</span></a>
+  <a href="activities.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/><circle cx="12" cy="12" r="4"/></svg><span>Updates</span></a>
+</nav>
 
 <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
 
@@ -88,6 +96,7 @@
 <script src="/js/supabase.js"></script>
 <script>
 let parentUser, children = [], currentTerm;
+function escapeParentHtml(value){return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
 
 (async () => {
   const session = await getSession();
@@ -98,17 +107,24 @@ let parentUser, children = [], currentTerm;
   document.getElementById('parentName').textContent = parentUser.full_name || 'Parent';
   const sid = parentUser.school_id;
 
-  const [{ data: trm }, { data: studs }] = await Promise.all([
+  const [{ data: trm }, { data: links, error: linksError }] = await Promise.all([
     db.from('terms').select('*').eq('school_id', sid).eq('is_current', true).maybeSingle(),
-    db.from('students').select('id,full_name,admission_no,gender,photo_url,enrollments(class_id,term_id,classes(name))').eq('school_id', sid).eq('parent_email', parentUser.email),
+    db.from('parent_students').select('relationship,students(id,full_name,admission_no,gender,photo_url,enrollments(class_id,term_id,classes(name)))').eq('school_id', sid).eq('parent_id', parentUser.id),
   ]);
+  if (linksError) {
+    document.getElementById('parentDash').innerHTML = '<div class="et-empty"><p>We could not load your linked learners. Please refresh or contact the school office.</p></div>';
+    console.error('[Parent portal] Linked learners query failed:', linksError.message);
+    return;
+  }
   currentTerm = trm;
-  children = (studs || []).map(s => ({
-    ...s,
-    currentClass: currentTerm
-      ? s.enrollments?.find(e => e.term_id === currentTerm.id)?.classes?.name
-      : s.enrollments?.[s.enrollments.length-1]?.classes?.name,
-  }));
+  children = (links || []).map(link => {
+    const student=link.students||{};
+    const enrollments=student.enrollments||[];
+    const placement=currentTerm
+      ? enrollments.find(e=>e.term_id===currentTerm.id)
+      : enrollments[enrollments.length-1];
+    return {...student,relationship:link.relationship,currentClass:placement?.classes?.name};
+  }).filter(child => child.id);
 
   renderDash();
 })();
@@ -117,22 +133,22 @@ function renderDash() {
   const dash = document.getElementById('parentDash');
   if (!children.length) {
     dash.innerHTML = `
-      <div style="margin-bottom:22px;"><h1 style="font-size:1.45rem;font-weight:800;margin:0;">Welcome, ${parentUser.full_name?.split(' ')[0]||'Parent'}</h1></div>
+      <div style="margin-bottom:22px;"><h1 style="font-size:1.45rem;font-weight:800;margin:0;">Welcome, ${escapeParentHtml(parentUser.full_name?.split(' ')[0]||'Parent')}</h1></div>
       <div style="text-align:center;padding:48px;background:var(--surface);border:1px solid var(--border);border-radius:12px;">
         <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity:.3;display:block;margin:0 auto 12px;"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/></svg>
         <p style="font-weight:600;color:var(--ink-2);">No children linked to your account</p>
-        <p style="font-size:.845rem;color:var(--ink-3);margin-top:4px;">Ask the school administrator to link your child(ren) using your email: <strong>${parentUser.email}</strong></p>
+        <p style="font-size:.845rem;color:var(--ink-3);margin-top:4px;">Ask the school administrator to link your learner records to this parent account.</p>
       </div>`;
     return;
   }
 
   dash.innerHTML = `
     <div style="margin-bottom:22px;">
-      <h1 style="font-size:1.45rem;font-weight:800;margin:0;">Welcome, ${parentUser.full_name?.split(' ')[0]||'Parent'}</h1>
-      <p style="color:var(--ink-3);font-size:.875rem;margin:4px 0 0;">${currentTerm ? currentTerm.name + (currentTerm.academic_year?' · '+currentTerm.academic_year:'') : 'No active term'}</p>
+      <h1 style="font-size:1.45rem;font-weight:800;margin:0;">Welcome, ${escapeParentHtml(parentUser.full_name?.split(' ')[0]||'Parent')}</h1>
+      <p style="color:var(--ink-3);font-size:.875rem;margin:4px 0 0;">${currentTerm ? escapeParentHtml(currentTerm.name + (currentTerm.academic_year?' · '+currentTerm.academic_year:'')) : 'No active term'}</p>
     </div>
     <div class="stu-tab" id="childTabs">
-      ${children.map((c,i)=>`<button class="stu-tab-btn ${i===0?'active':''}" onclick="showChild(${i},this)">${c.full_name.split(' ')[0]}</button>`).join('')}
+      ${children.map((c,i)=>`<button class="stu-tab-btn ${i===0?'active':''}" onclick="showChild(${i},this)">${escapeParentHtml((c.full_name||'Learner').split(' ')[0])}</button>`).join('')}
     </div>
     <div id="childContent"></div>
   `;
@@ -140,19 +156,29 @@ function renderDash() {
 }
 
 async function showChild(idx, btn) {
+  const content=document.getElementById('childContent');
+  if(!content||!children[idx])return;
   document.querySelectorAll('.stu-tab-btn').forEach(b=>b.classList.remove('active'));
-  btn.classList.add('active');
+  if(btn)btn.classList.add('active');
   const s = children[idx];
   const sid = parentUser.school_id;
+  content.innerHTML='<div class="et-empty" role="status"><p>Loading learner overview…</p></div>';
 
   // Fetch summary data for this child
-  const [{ data: pmt }, { data: att }, { data: results }] = await Promise.all([
+  const [paymentRes, attendanceRes, resultsRes] = await Promise.all([
     db.from('payments').select('amount_paid').eq('school_id', sid).eq('student_id', s.id),
     db.from('attendance').select('status').eq('school_id', sid).eq('student_id', s.id),
     currentTerm
       ? db.from('results').select('total_score').eq('school_id', sid).eq('student_id', s.id).eq('term_id', currentTerm.id)
       : { data: [] },
   ]);
+  const failed=[paymentRes.error,attendanceRes.error,resultsRes.error].some(Boolean);
+  if(failed){
+    console.error('[Parent portal] Learner overview query failed:',paymentRes.error||attendanceRes.error||resultsRes.error);
+    content.innerHTML='<div class="et-empty" role="alert"><p>We could not load this learner’s overview. Please try again.</p><button class="btn btn--secondary" onclick="showChild('+idx+',document.querySelectorAll(\'.stu-tab-btn\')['+idx+'])">Try again</button></div>';
+    return;
+  }
+  const pmt=paymentRes.data,att=attendanceRes.data,results=resultsRes.data;
 
   const totalPaid = (pmt||[]).reduce((sum,p)=>sum+Number(p.amount_paid||0),0);
   const attRecords = att||[];
@@ -163,10 +189,10 @@ async function showChild(idx, btn) {
 
   document.getElementById('childContent').innerHTML = `
     <div style="display:flex;align-items:center;gap:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:18px;">
-      ${s.photo_url ? `<img src="${s.photo_url}" style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid var(--border);">` : `<div style="width:60px;height:60px;border-radius:50%;background:var(--primary-light);color:var(--primary);font-size:22px;font-weight:800;display:flex;align-items:center;justify-content:center;">${(s.full_name||'?').charAt(0)}</div>`}
+      ${s.photo_url ? `<img src="${escapeParentHtml(s.photo_url)}" alt="" style="width:60px;height:60px;border-radius:50%;object-fit:cover;border:2px solid var(--border);">` : `<div style="width:60px;height:60px;border-radius:50%;background:var(--primary-light);color:var(--primary);font-size:22px;font-weight:800;display:flex;align-items:center;justify-content:center;">${escapeParentHtml((s.full_name||'?').charAt(0))}</div>`}
       <div>
-        <div style="font-size:1.05rem;font-weight:800;">${s.full_name}</div>
-        <div style="color:var(--ink-3);font-size:.845rem;">${s.admission_no||'—'} · ${s.currentClass||'Not enrolled'}</div>
+        <div style="font-size:1.05rem;font-weight:800;">${escapeParentHtml(s.full_name||'Learner')}</div>
+        <div style="color:var(--ink-3);font-size:.845rem;">${escapeParentHtml(s.admission_no||'—')} · ${escapeParentHtml(s.currentClass||'Not enrolled')}</div>
       </div>
     </div>
     <div class="kpi-row">

@@ -3,7 +3,7 @@
 <head>
   <link rel="icon" href="/icons/icon-96.png" type="image/png">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0a6e3f">
   <meta name="mobile-web-app-capable" content="yes">
@@ -333,11 +333,14 @@
   const sid       = user.school_id;
   const body      = document.getElementById('pageBody');
   const topbarAct = document.getElementById('topbarActions');
-  const h         = new Date().getHours();
+  const h         = Number(new Intl.DateTimeFormat('en-NG',{timeZone:'Africa/Lagos',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
   const greeting  = h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
   const fullName  = user.full_name || 'Admin';
-  const today     = new Date().toISOString().slice(0, 10);
-  const dateLabel = new Date().toLocaleDateString('en-GB', { weekday:'short', day:'2-digit', month:'short', year:'numeric' });
+  const today     = new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Lagos'});
+  const lagosNow  = new Date(new Date().toLocaleString('en-US',{timeZone:'Africa/Lagos'}));
+  const trendStartDate=new Date(lagosNow); trendStartDate.setDate(trendStartDate.getDate()-6);
+  const trendStart=trendStartDate.toLocaleDateString('en-CA',{timeZone:'Africa/Lagos'});
+  const dateLabel = new Date().toLocaleDateString('en-GB', { timeZone:'Africa/Lagos',weekday:'short', day:'2-digit', month:'short', year:'numeric' });
 
   /* ── 2. Topbar date pill ── */
   topbarAct.innerHTML = `
@@ -352,7 +355,7 @@
       <div class="wb-glow"></div>
       <div class="wb-text">
         <div class="wb-greeting"><i class="fa-solid fa-sun"></i>&nbsp; Good ${greeting}</div>
-        <div class="wb-name">Welcome back, ${fullName} 👋</div>
+        <div class="wb-name">Welcome back, ${escapeDashboardHtml(fullName)} 👋</div>
         <div class="wb-sub" id="termLabel">Loading current term…</div>
         <div class="wb-pills">
           <div class="wb-pill"><i class="fa-solid fa-calendar-days"></i><span id="sessionPill">—</span></div>
@@ -384,13 +387,9 @@
         <div class="db-card-head">
           <div class="db-card-head-l">
             <div class="db-card-icon" style="background:#eff6ff;color:#2563eb"><i class="fa-solid fa-chart-line"></i></div>
-            <span class="db-card-title">Enrolment &amp; Attendance Trend</span>
+            <span class="db-card-title">Recent School Activity</span>
           </div>
-          <div class="db-tabs">
-            <button class="db-tab active" onclick="switchTrend('weekly',this)">Weekly</button>
-            <button class="db-tab" onclick="switchTrend('monthly',this)">Monthly</button>
-            <button class="db-tab" onclick="switchTrend('termly',this)">By Term/Semester</button>
-          </div>
+          <span class="db-card-link">Last 7 days</span>
         </div>
         <div class="db-card-body"><div class="db-chart-wrap" style="height:220px"><canvas id="trendChart"></canvas></div></div>
       </div>
@@ -583,7 +582,7 @@
     studentsRes, staffRes, termRes, paymentsRes,
     recentStudentsRes, classesRes, attendanceRes,
     feeTypesRes, announcementsRes, enrollmentsRes,
-    timetableRes
+    timetableRes, studentTrendRes
   ] = await Promise.allSettled([
     db.from('students').select('id,gender,created_at',{count:'exact'}).eq('school_id',sid).eq('is_active',true),
     db.from('users').select('id,role',{count:'exact'}).eq('school_id',sid).eq('is_active',true),
@@ -591,11 +590,12 @@
     db.from('payments').select('id,amount_paid,paid_at,payment_method,status,student_id').eq('school_id',sid).order('paid_at',{ascending:false}).limit(200),
     db.from('students').select('id,full_name,admission_no,gender,created_at').eq('school_id',sid).eq('is_active',true).order('created_at',{ascending:false}).limit(6),
     db.from('classes').select('id,name,level').eq('school_id',sid).order('name'),
-    db.from('attendance').select('student_id,class_id,status').eq('school_id',sid).eq('date',today),
+    db.from('attendance').select('student_id,class_id,status,date').eq('school_id',sid).gte('date',trendStart).lte('date',today),
     db.from('fee_types').select('amount,class_id,term_id').eq('school_id',sid),
     db.from('platform_announcements').select('id,title,body,type,is_pinned').eq('is_draft',false).order('is_pinned',{ascending:false}).order('created_at',{ascending:false}).limit(5),
     db.from('enrollments').select('id,class_id,student_id,term_id').eq('school_id',sid),
-    db.from('timetable').select('id,day,period,start_time,end_time,subject,room').eq('school_id',sid).eq('day',new Date().toLocaleDateString('en-US',{weekday:'long'})).order('start_time').limit(6),
+    db.from('timetable').select('id,day,period,start_time,end_time,subject,room').eq('school_id',sid).eq('day',new Date().toLocaleDateString('en-US',{timeZone:'Africa/Lagos',weekday:'long'})).order('start_time').limit(6),
+    db.from('students').select('created_at').eq('school_id',sid).eq('is_active',true).gte('created_at',`${trendStart}T00:00:00+01:00`).lte('created_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(1000),
   ]);
 
   /* ═══════════════════════════════════════════════
@@ -618,6 +618,7 @@
   const s9 = safeData(announcementsRes);
   const s10 = safeData(enrollmentsRes);
   const s11 = safeData(timetableRes);
+  const s12 = safeData(studentTrendRes);
   
   const currentTerm    = s3.data;
   const allStudents    = s1.data    || [];
@@ -625,11 +626,20 @@
   const allPayments    = s4.data    || [];
   const recentStudents = s5.data    || [];
   const rawClasses     = s6.data    || [];
-  const todayAttend    = s7.data    || [];
+  const attendanceRows = s7.data    || [];
+  const todayAttend    = attendanceRows.filter(row=>row.date===today);
   const feeTypes       = s8.data    || [];
   const announcements  = s9.data    || [];
   const allEnrollments = s10.data   || [];
   const timetableRows  = s11.data   || [];
+
+  if([s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12].some(result=>result.error)){
+    const notice=document.createElement('div');
+    notice.setAttribute('role','status');
+    notice.style.cssText='margin:0 0 16px;padding:12px 14px;border:1px solid #f5d38a;background:#fffbeb;color:#854d0e;border-radius:10px;font-size:13px;';
+    notice.textContent='Some dashboard information could not be loaded. The figures below may be incomplete; please refresh or contact your school administrator.';
+    body.prepend(notice);
+  }
   
   console.log('[Dashboard] Students:', allStudents.length, 'Payments:', allPayments.length, 'Attendance today:', todayAttend.length);
 
@@ -764,7 +774,7 @@
   Chart.defaults.font.family = "'Plus Jakarta Sans', system-ui, sans-serif";
   Chart.defaults.color = '#64748b';
 
-  /* ── Trend chart (Enrolment & Attendance) ── */
+  /* ── Seven-day trend from real attendance and student records ── */
   const tCtx = document.getElementById('trendChart').getContext('2d');
   const tGrad1 = tCtx.createLinearGradient(0,0,0,220);
   tGrad1.addColorStop(0,'rgba(10,110,63,.18)'); tGrad1.addColorStop(1,'rgba(10,110,63,0)');
@@ -772,19 +782,22 @@
   tGrad2.addColorStop(0,'rgba(99,102,241,.16)'); tGrad2.addColorStop(1,'rgba(99,102,241,0)');
 
   /* Build weekly data from real attendance */
-  const dayNames = ['Mon','Tue','Wed','Thu','Fri'];
-  const trendData = {
-    weekly:  { labels:dayNames, enr:dayNames.map(()=>totalStudents), att:dayNames.map(()=>attPresent) },
-    monthly: { labels:['Jan','Feb','Mar','Apr','May'], enr:[totalStudents,totalStudents,totalStudents,totalStudents,totalStudents], att:[attPresent,attPresent,attPresent,attPresent,attPresent] },
-    termly:  { labels:['Term 1','Term 2','Term 3'], enr:[totalStudents,totalStudents,totalStudents], att:[attPresent,attPresent,attPresent] },
-  };
+  const trendDays=Array.from({length:7},(_,index)=>{
+    const day=new Date(lagosNow);day.setDate(day.getDate()-(6-index));
+    const key=day.toLocaleDateString('en-CA',{timeZone:'Africa/Lagos'});
+    return {key,label:day.toLocaleDateString('en-NG',{timeZone:'Africa/Lagos',weekday:'short'})};
+  });
+  const trendCounts=trendDays.map(day=>({
+    attendance:attendanceRows.filter(row=>row.date===day.key).length,
+    newStudents:(s12.data||[]).filter(student=>student.created_at&&new Date(student.created_at).toLocaleDateString('en-CA',{timeZone:'Africa/Lagos'})===day.key).length,
+  }));
   let trendChart = new Chart(tCtx, {
     type: 'line',
     data: {
-      labels: trendData.weekly.labels,
+      labels: trendDays.map(day=>day.label),
       datasets: [
-        { label:'Enrolment', data:trendData.weekly.enr, borderColor:'#0a6e3f', backgroundColor:tGrad1, borderWidth:2.5, fill:true, tension:.45, pointBackgroundColor:'#0a6e3f', pointRadius:4, pointHoverRadius:6 },
-        { label:'Attendance', data:trendData.weekly.att, borderColor:'#6366f1', backgroundColor:tGrad2, borderWidth:2.5, fill:true, tension:.45, pointBackgroundColor:'#6366f1', pointRadius:4, pointHoverRadius:6 },
+        { label:'Attendance records', data:trendCounts.map(row=>row.attendance), borderColor:'#0a6e3f', backgroundColor:tGrad1, borderWidth:2.5, fill:true, tension:.35, pointBackgroundColor:'#0a6e3f', pointRadius:4, pointHoverRadius:6 },
+        { label:'New active students', data:trendCounts.map(row=>row.newStudents), borderColor:'#6366f1', backgroundColor:tGrad2, borderWidth:2.5, fill:true, tension:.35, pointBackgroundColor:'#6366f1', pointRadius:4, pointHoverRadius:6 },
       ]
     },
     options: {
@@ -796,19 +809,10 @@
       },
       scales:{
         x:{ grid:{display:false}, ticks:{font:{size:11,weight:'600'}} },
-        y:{ grid:{color:'rgba(0,0,0,.04)'}, ticks:{font:{size:10}}, beginAtZero:false }
+        y:{ grid:{color:'rgba(0,0,0,.04)'}, ticks:{font:{size:10},precision:0}, beginAtZero:true }
       }
     }
   });
-
-  window.switchTrend = function(type, btn) {
-    document.querySelectorAll('.db-tab').forEach(b=>b.classList.remove('active'));
-    btn.classList.add('active');
-    trendChart.data.labels = trendData[type].labels;
-    trendChart.data.datasets[0].data = trendData[type].enr;
-    trendChart.data.datasets[1].data = trendData[type].att;
-    trendChart.update();
-  };
 
   /* ── Gender chart ── */
   new Chart(document.getElementById('genderChart').getContext('2d'), {
@@ -866,15 +870,15 @@
   const actItems = [
     ...recentPayments.slice(0,3).map(p=>({
       icon:'fa-file-invoice-dollar', bg:'#dbeafe', color:'#2563eb',
-      msg:`<strong>${fmt(p.amount_paid)}</strong> payment from ${p.students?.full_name||'a student'}`,
-      time: relDate(p.paid_at)
+      msg:`<strong>${fmt(p.amount_paid)}</strong> payment from ${escapeDashboardHtml(p.students?.full_name||'a student')}`,
+      at:p.paid_at, time: relDate(p.paid_at)
     })),
     ...recentStudents.slice(0,3).map(s=>({
       icon:'fa-user-plus', bg:'#d1fae5', color:'#16a34a',
-      msg:`<strong>${s.full_name}</strong> enrolled in ${s.enrollments?.[0]?.classes?.name||'a class'}`,
-      time: relDate(s.created_at)
+      msg:`<strong>${escapeDashboardHtml(s.full_name||'A learner')}</strong> enrolled in ${escapeDashboardHtml(s.enrollments?.[0]?.classes?.name||'a class')}`,
+      at:s.created_at, time: relDate(s.created_at)
     })),
-  ].sort(()=>Math.random()-.5).slice(0,6);
+  ].sort((a,b)=>new Date(b.at||0)-new Date(a.at||0)).slice(0,6);
 
   document.getElementById('activityList').innerHTML = actItems.length
     ? actItems.map(a=>`
@@ -895,11 +899,11 @@
           <div class="db-notice-bar" style="background:${color}"></div>
           <div style="flex:1;min-width:0">
             <div class="db-notice-title">
-              ${n.title}
+              ${escapeDashboardHtml(n.title)}
               ${n.is_pinned?'<i class="fa-solid fa-thumbtack db-notice-pin"></i>':''}
             </div>
-            ${n.body?`<div class="db-notice-body">${n.body.slice(0,90)}${n.body.length>90?'…':''}</div>`:''}
-            <div class="db-notice-meta"><i class="fa-solid fa-tag" style="font-size:.55rem"></i>${n.type||'Notice'}</div>
+            ${n.body?`<div class="db-notice-body">${escapeDashboardHtml(n.body.slice(0,90))}${n.body.length>90?'…':''}</div>`:''}
+            <div class="db-notice-meta"><i class="fa-solid fa-tag" style="font-size:.55rem"></i>${escapeDashboardHtml(n.type||'Notice')}</div>
           </div>
         </div>`;
       }).join('')
@@ -1145,7 +1149,7 @@
     document.getElementById('pageBody').innerHTML = `
       <div style="padding:24px;text-align:center;color:#666;">
         <h3 style="color:#d97706;margin-bottom:12px;">⚠️ Dashboard Loading Error</h3>
-        <p style="margin-bottom:16px;">${err.message}</p>
+        <p style="margin-bottom:16px;">${escapeDashboardHtml(err.message)}</p>
         <button onclick="location.reload()" style="padding:8px 16px;background:#0a6e3f;color:white;border:none;border-radius:8px;cursor:pointer;">Try Again</button>
       </div>
     `;
@@ -1157,6 +1161,9 @@
 function fmt(n) {
   if (n===undefined||n===null) return '₦0';
   return '₦' + Number(n).toLocaleString('en-NG');
+}
+function escapeDashboardHtml(value) {
+  return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 }
 function fmtDate(str) {
   if (!str) return '—';

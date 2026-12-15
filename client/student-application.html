@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>EduTrack NG - Student Application</title>
   <link rel="icon" type="image/x-icon" href="/icons/logo.jpg">
   <link rel="stylesheet" href="assets/css/global.css">
   <style>
-    body{margin:0;min-height:100vh;background:#f6fbf8;color:#0f172a;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    body{margin:0;min-height:100vh;min-height:100dvh;background:#f6fbf8;color:#0f172a;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     .apply-shell{width:min(1120px,calc(100% - 32px));margin:0 auto;padding:32px 0 48px}
     .apply-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
     .brand{display:flex;align-items:center;gap:10px;font-weight:900}.brand img{width:40px;height:40px;border-radius:8px;object-fit:cover}.login-link{color:#0a6e3f;font-size:13px;font-weight:800;text-decoration:none}
@@ -30,12 +30,14 @@
     /* ── Track bar ── */
     .track-bar{background:#fff;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:18px;overflow:hidden;box-shadow:0 2px 8px rgba(15,23,42,.05)}
     .track-panel{padding:18px 20px}
-    .track-row{display:flex;gap:8px;margin:12px 0 0}
-    .track-row input{flex:1;border:1.5px solid #cbd5e1;border-radius:8px;padding:10px 12px;font:14px Inter,system-ui,sans-serif;color:#0f172a;min-width:0}
+    .track-row{display:flex;gap:8px;margin:12px 0 0;flex-wrap:wrap}
+    .track-row input{flex:1 1 220px;border:1.5px solid #cbd5e1;border-radius:8px;padding:10px 12px;font:14px Inter,system-ui,sans-serif;color:#0f172a;min-width:0}
     .track-row input:focus{outline:none;border-color:#0a6e3f;box-shadow:0 0 0 3px rgba(10,110,63,.1)}
     .track-row button{background:#0a6e3f;color:#fff;border:0;border-radius:8px;padding:10px 20px;font:700 13px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap;flex-shrink:0}
     .track-row button:hover{background:#085c33}
     .track-row button:disabled{opacity:.55;cursor:not-allowed}
+    @media(max-width:520px){.track-row input,.track-row button{flex:1 1 100%;width:100%}}
+    @media(max-width:360px){.idc-wrap{padding:16px 8px}.idc,.idc-back{width:100%}.idc-body{gap:7px;padding-left:8px;padding-right:8px}.idc-photo{width:58px;height:78px}.idc-fields-grid{gap:4px}.letter-sig{grid-template-columns:1fr;gap:14px}.review-row{flex-direction:column;gap:2px}.review-row b{text-align:left}}
     /* status cards */
     .st-card{border-radius:8px;padding:16px;display:none;animation:stFade .2s ease;margin-top:14px}
     .st-card.show{display:block}
@@ -119,7 +121,7 @@
     .letter-sig-name{font-size:11px;font-weight:700;font-family:Arial,sans-serif}
     .letter-sig-title{font-size:10px;color:#666;font-family:Arial,sans-serif}
     @media(max-width:820px){.intro{grid-template-columns:1fr}.intro-panel{min-height:auto}}
-    @media(max-width:560px){.apply-shell{width:min(100% - 20px,1120px);padding-top:18px}.grid{grid-template-columns:1fr}.panel,.nav{padding-left:16px;padding-right:16px}.nav{flex-direction:column-reverse}.btn{width:100%}}
+    @media(max-width:560px){.apply-shell{width:calc(100% - 20px);max-width:1120px;padding-top:calc(18px + env(safe-area-inset-top, 0px))}.grid{grid-template-columns:1fr}.panel,.nav{padding-left:16px;padding-right:16px}.nav{flex-direction:column-reverse}.btn{width:100%;min-height:44px}input,select,textarea{font-size:16px}.apply-top{align-items:flex-start;flex-wrap:wrap}.apply-top>div:last-child{flex-wrap:wrap}.letter-wrap{padding:12px}.letter-doc{padding:24px 18px}.letter-header{gap:10px;align-items:flex-start}.letter-school{font-size:14px}.letter-ref{flex-wrap:wrap;gap:6px}.idc,.idc-back{max-width:100%}.track-panel{padding:14px}.track-row button{min-height:44px}}
     @media print{body *{display:none!important}#printArea{display:block!important;position:fixed;inset:0;z-index:9999;background:white;overflow:auto}}
   </style>
 </head>
@@ -141,9 +143,10 @@
     <div class="track-bar" id="trackBar" style="display:none">
       <div class="track-panel">
         <p style="font-size:13px;font-weight:700;color:#0f172a;margin:0">&#128269; Check Admission Status</p>
-        <p style="font-size:12px;color:#64748b;margin:4px 0 0">Enter the reference number you received after submitting your application.</p>
+        <p style="font-size:12px;color:#64748b;margin:4px 0 0">Enter your application reference and the guardian phone number used on the form.</p>
         <div class="track-row">
-          <input id="trackRef" placeholder="e.g. STU-MPZYG0A6" oninput="this.value=this.value.toUpperCase()" onkeydown="if(event.key==='Enter')checkStatus()">
+          <input id="trackRef" placeholder="e.g. STU-0123456789ABCDEF0123456789ABCDEF" oninput="this.value=this.value.toUpperCase()" onkeydown="if(event.key==='Enter')checkStatus()">
+          <input id="trackGuardianPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Guardian phone number" onkeydown="if(event.key==='Enter')checkStatus()">
           <button id="trackBtn" onclick="checkStatus()">Check</button>
         </div>
         <div id="trackerResult"></div>
@@ -363,29 +366,7 @@ async function validateCardAndRevealSchool(){
       schoolId=rpcData.school_id;
       cardType=rpcData.card_type||'registration';
     } else {
-      // Fallback: query scratch_cards directly — serial+pin, get school_id back
-      const{data:card,error:cardErr}=await db.from('scratch_cards')
-        .select('id,pin,school_id,serial_no,is_used,uses_count,max_uses,card_type')
-        .eq('serial_no',serialNo).eq('pin',pin).maybeSingle();
-
-      if(cardErr||!card){
-        // One more fallback: PIN-only (legacy null-serial cards)
-        const{data:legacyCard,error:legErr}=await db.from('scratch_cards')
-          .select('id,pin,school_id,serial_no,is_used,uses_count,max_uses,card_type')
-          .eq('pin',pin).maybeSingle();
-        if(legErr||!legacyCard)throw new Error('Scratch card not found. Check your Serial Number and PIN.');
-        if(legacyCard.serial_no&&legacyCard.serial_no.toUpperCase()!==serialNo.toUpperCase())
-          throw new Error('Serial Number does not match this PIN. Please check your card.');
-        if(legacyCard.is_used===true||Number(legacyCard.uses_count||0)>=Number(legacyCard.max_uses||1))
-          throw new Error('This scratch card has already been used. Please request a new card.');
-        schoolId=legacyCard.school_id;
-        cardType=legacyCard.card_type||'registration';
-      } else {
-        if(card.is_used===true||Number(card.uses_count||0)>=Number(card.max_uses||1))
-          throw new Error('This scratch card has already been used. Please request a new card.');
-        schoolId=card.school_id;
-        cardType=card.card_type||'registration';
-      }
+      throw new Error(rpcData?.error||'Scratch card could not be verified. Check the serial number and PIN, then try again.');
     }
 
     if(!schoolId)throw new Error('Could not identify a school for this card. Contact your school admin.');
@@ -447,7 +428,7 @@ async function validateCardAndRevealSchool(){
 // level change now handled by onLevelChange / onComboChange
 
 // ── Caches for this school session ──────────────────────────────
-let _schoolPrograms = [], _schoolLevels = [], _schoolCombos = [], _levelProgMap = {};
+let _schoolPrograms = [], _schoolCombos = [];
 
 // Alias so existing calls still work
 async function loadLevelsForSchool(){ return loadSchoolSelects(); }
@@ -472,43 +453,30 @@ async function loadSchoolSelects(){
   document.getElementById('fieldProgram').style.display = '';
 
   try{
-    const [progsRes, lvlsRes, combosRes] = await Promise.all([
+    const [progsRes, combosRes] = await Promise.all([
       db.from('programs').select('id,name,description').eq('school_id',school.id).order('name'),
-      db.from('levels').select('id,name,program_id,sort_order').eq('school_id',school.id).order('sort_order,name'),
       db.from('subject_combinations').select('id,name,description,program_id').eq('school_id',school.id).order('name'),
     ]);
 
     // Log any errors clearly for debugging
     if(progsRes.error)  console.error('[EduTrack] programs RLS/fetch error:',  progsRes.error.message, '— Add RLS: allow anon SELECT on programs where is_public=true or school_id matches');
-    if(lvlsRes.error)   console.error('[EduTrack] levels RLS/fetch error:',    lvlsRes.error.message);
     if(combosRes.error) console.error('[EduTrack] combos RLS/fetch error:',    combosRes.error.message);
 
     _schoolPrograms = progsRes.data  || [];
-    _schoolLevels   = lvlsRes.data   || [];
     _schoolCombos   = combosRes.data || [];
 
     if(_schoolPrograms.length){
-      // Programs table accessible — show real programmes
       progSel.innerHTML = '<option value="">— Select programme —</option>' +
         _schoolPrograms.map(p=>
           `<option value="${esc(p.id)}" data-name="${esc(p.name)}">${esc(p.name)}${p.description?' — '+esc(p.description):''}</option>`
         ).join('');
 
-    } else if(_schoolLevels.length){
-      // Programs blocked by RLS but levels accessible — show levels as programmes
-      progSel.innerHTML = '<option value="">— Select programme —</option>' +
-        _schoolLevels.map(l=>
-          `<option value="${esc(l.id)}" data-name="${esc(l.name)}">${esc(l.name)}</option>`
-        ).join('');
-
     } else {
-      // Both tables blocked or empty — show actionable message, NO hardcoded presets
-      progSel.innerHTML = '<option value="">— No programmes available —</option>';
+      progSel.innerHTML = '<option value="">— No programmes configured —</option>';
       document.getElementById('fieldProgram').style.display = '';
-      // Show helper message below the select
       const hint = document.querySelector('#fieldProgram .hint');
-      if(hint) hint.innerHTML = '<span style="color:#dc2626;font-weight:700;">⚠ Programmes could not be loaded for this school. Please contact the school admin or try again.</span>';
-      console.error('[EduTrack] No programmes or levels found for school:', school.id, '— Check Supabase RLS policies: programs and levels tables need SELECT allowed for anon role.');
+      if(hint) hint.innerHTML = '<span style="color:#dc2626;font-weight:700;">This school has not configured its admission programmes yet. Please contact the school office.</span>';
+      console.error('[EduTrack] No admission programmes configured for school:', school.id);
     }
 
     document.getElementById('fieldProgram').style.display = '';
@@ -825,17 +793,7 @@ async function validateScratchCard(){
   const{data,error}=await db.rpc('verify_scratch_pin',{p_school_id:schoolId,p_serial_no:serialNo,p_pin:pin});
   if(!error&&data?.valid)return{id:data.card_id,card_type:data.card_type};
 
-  // 2. Fallback: direct table query by pin only — for legacy cards where serial_no is still NULL
-  const{data:card,error:fbErr}=await db.from('scratch_cards')
-    .select('id,pin,school_id,serial_no,is_used,uses_count,max_uses,card_type')
-    .eq('school_id',schoolId).eq('pin',pin).maybeSingle();
-  if(fbErr)throw new Error(fbErr.message);
-  if(!card)throw new Error(data?.error||'Scratch card not found. Check your Serial Number and PIN.');
-  if(card.serial_no&&card.serial_no.toUpperCase()!==serialNo.toUpperCase())
-    throw new Error('Serial Number does not match this PIN. Please check your card.');
-  if(card.is_used===true||Number(card.uses_count||0)>=Number(card.max_uses||1))
-    throw new Error('This scratch card has already been used. Please request a new card.');
-  return{id:card.id,card_type:card.card_type||'registration'};
+  throw new Error(data?.error||error?.message||'Scratch card could not be verified. Check the serial number and PIN, then try again.');
 }
 
 async function submitApplication(){
@@ -843,11 +801,13 @@ async function submitApplication(){
   const btn=document.getElementById('nextBtn');
   btn.disabled=true;btn.textContent='Submitting\u2026';
   try{
-    const card=await validateScratchCard();
+    await validateScratchCard();
     const schoolId=_resolvedSchool?.id||val('schoolId');
 
     // Generate ref ONCE — same value goes into DB and shown to user
-    const ref='STU-'+Date.now().toString(36).toUpperCase();
+    const refBytes=new Uint8Array(16);
+    crypto.getRandomValues(refBytes);
+    const ref='STU-'+Array.from(refBytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 
     // Common programme fields
     const progFields={
@@ -905,58 +865,20 @@ async function submitApplication(){
       p_photo_url:null
     });
 
-    if(!rpcErr&&result&&!result.error){
-      appId=result.id;
-      // RPC succeeded — stamp ref, programme fields and photo_url onto the row
-      // via the narrow SECURITY DEFINER RPC (a direct .update() no longer
-      // works here now that the blanket anon UPDATE policy has been removed).
-      const{data:stamped,error:stampErr}=await db.rpc('stamp_application_details',{
-        p_id:appId,
-        p_ref_id:ref,
-        p_intended_level:progFields.intended_level,
-        p_intended_program:progFields.intended_program,
-        p_intended_combo:progFields.intended_combo,
-        p_photo_url:photoUrl
-      });
-      if(stampErr||!stamped) console.warn('[EduTrack] ref_id stamp failed:',stampErr?.message||'row not eligible for stamping');
-    } else {
-      // Fallback: direct insert — ref_id + programme fields included from the start
-      const payload={
-        school_id:schoolId,scratch_card_id:card.id,scratch_card_pin:pinVal(),
-        intended_class_id:null,full_name:val('fullName'),gender:val('gender'),
-        date_of_birth:val('dob')||null,address:val('address'),parent_name:val('parentName'),
-        parent_phone:val('parentPhone'),parent_email:val('parentEmail')||null,
-        blood_group:val('bloodGroup')||null,medical_notes:val('medicalNotes')||null,
-        status:'pending',submitted_at:new Date().toISOString(),
-        photo_url: photoUrl,
-        ...progFields,
-      };
-      const{data:ins,error:insErr}=await db.from('student_applications').insert(payload).select('id').single();
-      if(insErr)throw new Error(insErr.message);
-      appId=ins?.id;
-      // Mark card used manually in fallback path
-      await db.from('scratch_cards').update({is_used:true,used_at:new Date().toISOString(),uses_count:Number(card.uses_count||0)+1}).eq('id',card.id);
-    }
-
+    if(rpcErr||!result||result.error) throw new Error(result?.error||rpcErr?.message||'Application could not be submitted. Please try again.');
+    appId=result.id;
     if(!appId) throw new Error('Application could not be saved. Please try again.');
+    const{data:stamped,error:stampErr}=await db.rpc('stamp_application_details',{
+      p_id:appId,
+      p_ref_id:ref,
+      p_intended_level:progFields.intended_level,
+      p_intended_program:progFields.intended_program,
+      p_intended_combo:progFields.intended_combo,
+      p_photo_url:photoUrl
+    });
+    if(stampErr||!stamped) throw new Error('Application was received but its tracking reference could not be saved. Contact the school office before submitting again.');
 
-    // ── Read the ref_id that was ACTUALLY saved in DB (source of truth) ──
-    // The anon role may not be able to UPDATE (RLS), so we always read back
-    // what is stored rather than trusting the client-generated ref.
-    let finalRef = ref; // optimistic default
-    try{
-      const{data:savedRow, error:readErr} = await db
-        .from('student_applications')
-        .select('ref_id')
-        .eq('id', appId)
-        .single();
-      if(!readErr && savedRow?.ref_id){
-        finalRef = savedRow.ref_id;
-        console.log('[EduTrack] DB ref_id confirmed:', finalRef);
-      } else {
-        console.warn('[EduTrack] Could not read back ref_id, using client ref:', ref, readErr?.message);
-      }
-    } catch(e){ console.warn('[EduTrack] ref readback exception:', e.message); }
+    const finalRef=ref;
 
     document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
     document.getElementById('nav').style.display='none';
@@ -981,79 +903,22 @@ function toggleTracker(){
 function autoTrack(){
   document.getElementById('trackBar').style.display='block';
   document.getElementById('trackRef').value=lastRef;
+  document.getElementById('trackGuardianPhone').value=val('parentPhone');
   document.getElementById('trackBar').scrollIntoView({behavior:'smooth',block:'start'});
   setTimeout(checkStatus,300);
 }
 
 async function checkStatus(){
   const ref=(document.getElementById('trackRef').value||'').trim().toUpperCase();
+  const guardianPhone=(document.getElementById('trackGuardianPhone').value||'').trim();
   if(!ref){document.getElementById('trackerResult').innerHTML='<p style="font-size:13px;color:#dc2626;margin:8px 0 0">Please enter a reference number.</p>';return;}
+  if(!guardianPhone){document.getElementById('trackerResult').innerHTML='<p style="font-size:13px;color:#dc2626;margin:8px 0 0">Please enter the guardian phone number used on the application.</p>';return;}
   const btn=document.getElementById('trackBtn');
   btn.disabled=true;btn.textContent='Checking\u2026';
   document.getElementById('trackerResult').innerHTML='';
   try{
-    let data=null, error=null;
-
-    // Open a scoped tracking session for this ref_id before querying —
-    // RLS now requires this (see open_application_tracking RPC).
-    const { data: opened, error: openErr } = await db.rpc('open_application_tracking', { p_ref: ref });
-    if (openErr || !opened) {
-      document.getElementById('trackerResult').innerHTML = '<div class="alert alert-error">No application found for that reference number.</div>';
-      return;
-    }
-
-    // Build selects with graceful column fallbacks
-    const fullSelect = 'ref_id,full_name,status,submitted_at,reviewed_at,rejection_reason,gender,date_of_birth,address,parent_name,parent_phone,blood_group,admission_number,photo_url,intended_class_id,intended_level,intended_program,intended_combo,school_id,schools(name,address,lga,state,phone,email,logo_url,school_type),classes:intended_class_id(id,name,level)';
-    const safeSelect  = 'ref_id,full_name,status,submitted_at,reviewed_at,rejection_reason,gender,date_of_birth,address,parent_name,parent_phone,blood_group,admission_number,photo_url,intended_class_id,intended_level,intended_program,school_id,schools(name,address,lga,state,phone,email,logo_url,school_type),classes:intended_class_id(id,name,level)';
-    const minSelect   = 'ref_id,full_name,status,submitted_at,photo_url,school_id,schools(name,logo_url)';
-
-    // Strategy 1: exact ref_id match (full columns)
-    ({data,error}=await db.from('student_applications').select(fullSelect).eq('ref_id',ref).maybeSingle());
-    console.log('[EduTrack] S1 ref_id exact:',{data:!!data,error:error?.message});
-
-    // Strategy 2: if column missing, retry without intended_combo
-    if(!data&&error&&(error.code==='42703'||/does not exist|intended_combo/i.test(error.message||''))){
-      ({data,error}=await db.from('student_applications').select(safeSelect).eq('ref_id',ref).maybeSingle());
-      console.log('[EduTrack] S2 safe columns:',{data:!!data,error:error?.message});
-    }
-
-    // Strategy 3: minimal select — isolates RLS vs column issues
-    if(!data&&(error||true)){
-      const{data:d3,error:e3}=await db.from('student_applications').select(minSelect).eq('ref_id',ref).maybeSingle();
-      console.log('[EduTrack] S3 minimal:',{data:!!d3,error:e3?.message,row:d3});
-      if(d3&&!e3){
-        // Minimal worked — RLS ok, just column issues; fetch safe select
-        ({data,error}=await db.from('student_applications').select(safeSelect).eq('ref_id',ref).maybeSingle());
-      } else if(e3){
-        console.warn('[EduTrack] S3 error — likely RLS blocking anon:',e3.message);
-        error=e3;
-      }
-    }
-
-    // Strategy 4: ref_id stored without 'STU-' prefix (legacy)
-    if(!data){
-      const shortRef=ref.replace(/^STU-/,'');
-      const{data:d4,error:e4}=await db.from('student_applications').select(safeSelect).eq('ref_id',shortRef).maybeSingle();
-      console.log('[EduTrack] S4 short ref:',{data:!!d4,error:e4?.message});
-      if(d4&&!e4) data=d4;
-    }
-
-    // Strategy 5: ilike — handles case mismatches in DB
-    if(!data){
-      const{data:d5,error:e5}=await db.from('student_applications').select(safeSelect).ilike('ref_id',ref).maybeSingle();
-      console.log('[EduTrack] S5 ilike:',{data:!!d5,error:e5?.message});
-      if(d5&&!e5) data=d5;
-    }
-
-    if(error&&!data) throw error;
-
-    if(!data){
-      console.warn('[EduTrack] All strategies exhausted — ref not in DB:',ref);
-      document.getElementById('trackerResult').innerHTML=`
-        <p style="font-size:13px;color:#dc2626;margin:8px 0 0;font-weight:700;">No application found for <code style="background:#fee2e2;padding:2px 6px;border-radius:4px;">${ref}</code></p>
-        <p style="font-size:12px;color:#64748b;margin:6px 0 0;">This reference was not found in our system. It may be from before the latest update — please resubmit your application with a new scratch card, or contact your school admin.</p>`;
-      return;
-    }
+    const response=await publicApiRequest('/api/track-application',{ref_id:ref,parent_phone:guardianPhone});
+    const data=response.application;
     // Resolve class/level name:
     // New applications store a plain-text level in intended_level.
     // Legacy applications may still have an intended_class_id UUID.
@@ -1068,19 +933,7 @@ async function checkStatus(){
     }
     data._className=className;
     // fetch subjects for the class
-    let subjects=[];
-    if(data.intended_class_id){
-      try{
-        const{data:cs}=await db.from('class_subjects')
-          .select('subjects(name,code)')
-          .eq('class_id',data.intended_class_id);
-        subjects=(cs||[]).map(r=>r.subjects).filter(Boolean);
-        // Deduplicate — class_subjects may have duplicate rows
-        const _seen=new Set();
-        subjects=subjects.filter(s=>{const k=(s.name||'')+(s.code||'');if(_seen.has(k))return false;_seen.add(k);return true;});
-      }catch(_){}
-    }
-    data._subjects=subjects;
+    data._subjects=[];
     lastAppData=data;
     renderStatus(data);
   }catch(e){
@@ -1163,7 +1016,7 @@ function downloadLetter(){
     ? d._subjects.map((s,i)=>`<tr><td>Subject ${i+1}</td><td>${esc(s.name||'')}${s.code?' ('+esc(s.code)+')':''}</td></tr>`).join('')
     : '<tr><td colspan="2" style="text-align:center;color:#888;">Subjects will be communicated by the school</td></tr>';
 
-  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Admission Letter — ${esc(d.full_name)}</title>
+  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>Admission Letter — ${esc(d.full_name)}</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{margin:0;background:#f8f8f4;font-family:Georgia,serif}
@@ -1263,14 +1116,14 @@ function downloadIDCard(){
   const watermark=(school.name||'S').charAt(0).toUpperCase();
   const logoHtml=`<img src="${logoSrc}" onerror="this.outerHTML='&#127979;'" style="width:100%;height:100%;object-fit:cover">`;
 
-  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>ID Card — ${esc(d.full_name)}</title>
+  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>ID Card — ${esc(d.full_name)}</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#e8ecf0;font-family:Arial,Helvetica,sans-serif;padding:20px;display:flex;flex-direction:column;align-items:center;gap:20px}
 .idc-label{font-size:11px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;align-self:flex-start;padding-left:4px}
 /* CR80 standard: 85.6mm × 54mm */
-.idc{width:85.6mm;height:54mm;border-radius:6px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.25);font-family:Arial,Helvetica,sans-serif;position:relative;display:flex;flex-direction:column}
-.idc-back{width:85.6mm;height:54mm;border-radius:6px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.25);font-family:Arial,Helvetica,sans-serif;position:relative;display:flex;flex-direction:column}
+.idc{width:85.6mm;max-width:100%;height:54mm;border-radius:6px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.25);font-family:Arial,Helvetica,sans-serif;position:relative;display:flex;flex-direction:column}
+.idc-back{width:85.6mm;max-width:100%;height:54mm;border-radius:6px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.25);font-family:Arial,Helvetica,sans-serif;position:relative;display:flex;flex-direction:column}
 .idc-hdr{background:#0a6e3f;padding:0;position:relative;overflow:hidden}
 .idc-hdr::before{content:'';position:absolute;top:-5mm;right:-7mm;width:30mm;height:38mm;background:#f0c040;transform:rotate(-25deg);z-index:0}
 .idc-hdr-inner{position:relative;z-index:1;padding:2.5mm 3mm 2mm;display:flex;align-items:center;gap:2.5mm}

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a6e3f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icons/icon-96.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <title>Student Portal · EduTrack NG</title>
+  <link rel="stylesheet" href="../../assets/css/global.css">
+  <style>
+    .stu-home{display:grid;gap:18px;max-width:1100px;margin:0 auto;}
+    .stu-welcome{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;padding:24px;background:linear-gradient(120deg,#064e3b,#0a6e3f 62%,#15803d);color:#fff;border-radius:18px;box-shadow:0 12px 28px rgba(6,78,59,.16);}
+    .stu-welcome h2{font-size:clamp(1.25rem,3vw,1.8rem);margin:0 0 5px;font-weight:800;}
+    .stu-welcome p{margin:0;color:rgba(255,255,255,.82);font-size:.92rem;}
+    .stu-identity{display:flex;align-items:center;gap:12px;}
+    .stu-avatar{width:54px;height:54px;display:grid;place-items:center;border-radius:16px;background:rgba(255,255,255,.16);font-size:1.4rem;font-weight:800;overflow:hidden;}
+    .stu-avatar img{width:100%;height:100%;object-fit:cover;}
+    .stu-context{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px;}
+    .stu-context span{padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.14);font-size:.76rem;font-weight:700;}
+    .stu-section-title{font-size:1rem;font-weight:800;margin:0 0 10px;color:var(--ink);}
+    .stu-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;}
+    .stu-action{display:flex;align-items:center;gap:12px;padding:15px;background:var(--surface);border:1px solid var(--border);border-radius:13px;text-decoration:none;color:var(--ink);transition:transform .15s,border-color .15s,box-shadow .15s;}
+    .stu-action:hover{transform:translateY(-2px);border-color:var(--primary);box-shadow:0 7px 20px rgba(15,23,42,.07);}
+    .stu-action-icon{width:42px;height:42px;display:grid;place-items:center;flex:none;border-radius:12px;background:var(--primary-light);font-size:1.2rem;}
+    .stu-action strong{display:block;font-size:.88rem;}
+    .stu-action small{display:block;margin-top:3px;color:var(--ink-3);font-size:.75rem;line-height:1.4;}
+    .stu-notice{padding:15px 17px;border-radius:13px;border:1px solid var(--border);background:var(--surface);line-height:1.55;}
+    .stu-notice--warning{border-color:#f5d38a;background:#fffbeb;color:#854d0e;}
+    .stu-contact{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+    @media(max-width:600px){.stu-welcome{padding:18px;border-radius:14px}.stu-actions{grid-template-columns:1fr 1fr}.stu-action{align-items:flex-start;padding:12px;gap:9px}.stu-action-icon{width:36px;height:36px}.stu-action small{font-size:.7rem}}
+    @media(max-width:380px){.stu-actions{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
+  <script src="../../js/config.js"></script>
+  <script src="../../js/supabase.js"></script>
+  <script src="layout.js"></script>
+  <script>
+    function escapeStudentHtml(value){
+      return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    }
+
+    (async()=>{
+      try{
+        const ctx=await initStudentLayout('dashboard','Home');
+        if(!ctx)return;
+        const {student,school,term,labels,dashSettings}=ctx;
+        const displayName=student?.full_name||ctx.session.full_name||'Student';
+        const firstName=displayName.trim().split(/\s+/)[0]||'Student';
+        const className=student?.class_name||ctx.currentEnrollment?.classes?.name||'';
+        const levelName=student?.class_level||ctx.currentEnrollment?.classes?.level||'';
+        const classLabel=[levelName,className].filter(Boolean).join(' · ');
+        const showResults=dashSettings?Boolean(dashSettings.student_see_results):true;
+        const showAttendance=dashSettings?Boolean(dashSettings.student_see_attendance):true;
+        const showFees=dashSettings?Boolean(dashSettings.student_see_fees):true;
+        const actions=[
+          showResults?{href:'results.html',icon:'📊',title:labels.results,detail:'Open your report card and choose a period.'}:null,
+          showAttendance?{href:'attendance.html',icon:'📅',title:'Attendance',detail:'Review your attendance record by term.'}:null,
+          showFees?{href:'fees.html',icon:'💳',title:labels.fees,detail:'See fee items and payments recorded for you.'}:null,
+          {href:'notifications.html',icon:'🔔',title:'Notifications',detail:'Read school updates and messages.'},
+          {href:'profile.html',icon:'👤',title:'My profile',detail:'Check the personal details on your account.'},
+        ].filter(Boolean);
+        const schoolPhone=school?.phone?`<a class="btn btn--secondary btn--sm" href="tel:${escapeStudentHtml(school.phone)}">Call school</a>`:'';
+        const schoolEmail=school?.email?`<a class="btn btn--secondary btn--sm" href="mailto:${escapeStudentHtml(school.email)}">Email school</a>`:'';
+        const placementNotice=className
+          ? ''
+          : `<div class="stu-notice stu-notice--warning"><strong>Your class has not been assigned yet.</strong><br>Contact the school office so they can confirm your class placement.</div>`;
+        const termNotice=term
+          ? ''
+          : `<div class="stu-notice stu-notice--warning"><strong>No current ${escapeStudentHtml(labels.period.toLowerCase())} is active.</strong><br>Your school will make the current period available when setup is complete.</div>`;
+
+        document.getElementById('pageBody').innerHTML=`
+          <div class="stu-home">
+            <section class="stu-welcome" aria-label="Student welcome">
+              <div>
+                <h2>Welcome, ${escapeStudentHtml(firstName)}</h2>
+                <p>${escapeStudentHtml(school?.name||'Your school')} · ${escapeStudentHtml(labels.learner)}</p>
+                <div class="stu-context">
+                  <span>${escapeStudentHtml(labels.period)}: ${escapeStudentHtml(term?.name||'Not active')}</span>
+                  <span>${escapeStudentHtml(labels.class)}: ${escapeStudentHtml(classLabel||'Not assigned')}</span>
+                  ${student?.admission_no?`<span>Admission No: ${escapeStudentHtml(student.admission_no)}</span>`:''}
+                </div>
+              </div>
+              <div class="stu-identity">
+                <div class="stu-avatar">${student?.photo_url?`<img src="${escapeStudentHtml(student.photo_url)}" alt="">`:escapeStudentHtml(firstName.charAt(0).toUpperCase())}</div>
+              </div>
+            </section>
+
+            ${placementNotice}${termNotice}
+
+            <section aria-labelledby="studentTasksTitle">
+              <h3 class="stu-section-title" id="studentTasksTitle">What would you like to do?</h3>
+              <div class="stu-actions">${actions.map(action=>`
+                <a class="stu-action" href="${action.href}">
+                  <span class="stu-action-icon" aria-hidden="true">${action.icon}</span>
+                  <span><strong>${escapeStudentHtml(action.title)}</strong><small>${escapeStudentHtml(action.detail)}</small></span>
+                </a>`).join('')}
+              </div>
+              ${actions.length===0?'<div class="stu-notice">Your school has not enabled any student portal sections yet. Contact the school office for help.</div>':''}
+            </section>
+
+            <section class="stu-notice">
+              <strong>Need help?</strong>
+              <div style="color:var(--ink-3);font-size:.84rem;margin-top:4px;">Contact your school office if your class, period or account details look incorrect.</div>
+              ${schoolPhone||schoolEmail?`<div class="stu-contact">${schoolPhone}${schoolEmail}</div>`:''}
+            </section>
+          </div>`;
+      }catch(error){
+        console.error('[Student dashboard] Could not load home:',error);
+        const target=document.getElementById('pageBody')||document.getElementById('app');
+        if(target)target.innerHTML=`<div class="card" style="max-width:560px;margin:20px auto;padding:22px;"><h2 style="margin:0 0 8px;">We could not load your home page</h2><p style="color:var(--ink-3);">Please try again. If the problem continues, contact your school office.</p><button class="btn btn--primary" onclick="location.reload()">Try again</button></div>`;
+      }
+    })();
+  </script>
+  <script src="../../js/pwa-v2.1.js"></script>
+  <script src="../../assets/js/theme-switcher.js"></script>
+  <script src="../../js/assistant.js"></script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a6e3f">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icons/icon-96.png" type="image/png">
+  <title>Students · Academic Office · EduTrack NG</title>
+  <link rel="stylesheet" href="../../assets/css/global.css">
+  <style>
+    .student-directory{display:grid;gap:16px;}
+    .directory-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+    .directory-search{position:relative;flex:1 1 240px;max-width:420px;}
+    .directory-search input{width:100%;min-height:46px;padding:11px 14px 11px 42px;border:1px solid var(--border);border-radius:11px;background:var(--surface);font:inherit;font-size:16px;color:var(--ink);}
+    .directory-search svg{position:absolute;left:14px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:var(--ink-3);pointer-events:none;}
+    .directory-count{font-size:.86rem;color:var(--ink-3);}
+    .student-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px;}
+    .student-card{min-width:0;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:13px;box-shadow:var(--shadow-sm);}
+    .student-card-head{display:flex;align-items:center;gap:11px;min-width:0;}
+    .student-avatar{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:12px;background:var(--primary-light);color:var(--primary);font-weight:800;font-size:1rem;}
+    .student-card-name{min-width:0;font-weight:800;line-height:1.35;overflow-wrap:anywhere;}
+    .student-admission{margin-top:3px;color:var(--ink-3);font-size:.8rem;overflow-wrap:anywhere;}
+    .student-card-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:.8rem;color:var(--ink-3);}
+    .directory-load{display:flex;justify-content:center;}
+    @media(max-width:480px){.directory-tools{align-items:stretch}.directory-search{max-width:none;flex-basis:100%}.student-card{padding:14px}}
+  </style>
+</head>
+<body>
+  <div id="app"><div class="et-loader"><div class="et-spinner"></div><p>Loading student records…</p></div></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
+  <script src="../../js/config.js"></script>
+  <script src="../../api/database.js"></script>
+  <script src="../../api/auth.js"></script>
+  <script src="../../assets/js/sidebar.js"></script>
+  <script>
+    const PAGE_SIZE=40;
+    let currentUser, studentRows=[], studentCount=0, nextOffset=0, loadingStudents=false;
+
+    (async()=>{
+      currentUser=await initPage(['admin','exam_officer','vp_academic'],'Students','students');
+      if(!currentUser)return;
+      const body=document.getElementById('pageBody');
+      body.innerHTML=`
+        <div class="student-directory">
+          <header class="page-header">
+            <h1>Students</h1>
+            <p>Find active learners at your school. Student records are visible only within your school account.</p>
+          </header>
+          <div class="directory-tools">
+            <label class="directory-search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
+              <input id="studentSearch" type="search" autocomplete="off" placeholder="Search loaded students by name or admission number" aria-label="Search loaded students">
+            </label>
+            <span class="directory-count" id="directoryCount" aria-live="polite">Loading records…</span>
+          </div>
+          <div class="student-grid" id="studentGrid" aria-live="polite"></div>
+          <div class="directory-load" id="directoryLoad"></div>
+        </div>`;
+      document.getElementById('studentSearch').addEventListener('input',renderStudents);
+      await loadStudents();
+    })().catch(error=>{
+      console.error('[Academic students] Page failed to load:',error);
+      const body=document.getElementById('pageBody');
+      if(body)body.innerHTML='<div class="et-empty" role="alert"><p>We could not load student records. Please refresh or contact your school administrator.</p><button class="btn btn--secondary" onclick="location.reload()">Try again</button></div>';
+    });
+
+    async function loadStudents(){
+      if(loadingStudents)return;
+      loadingStudents=true;
+      const load=document.getElementById('directoryLoad');
+      if(load)load.innerHTML='<span class="directory-count" role="status">Loading more records…</span>';
+      try{
+        const {data,error,count}=await db.from('students')
+          .select('id,full_name,admission_no,gender,created_at',{count:'exact'})
+          .eq('school_id',currentUser.school_id)
+          .eq('is_active',true)
+          .order('full_name',{ascending:true})
+          .range(nextOffset,nextOffset+PAGE_SIZE-1);
+        if(error)throw error;
+        const page=data||[];
+        studentRows=studentRows.concat(page);
+        studentCount=count??studentRows.length;
+        nextOffset+=page.length;
+        renderStudents();
+      }catch(error){
+        console.error('[Academic students] Query failed:',error.message);
+        const grid=document.getElementById('studentGrid');
+        if(grid)grid.innerHTML=studentRows.length?grid.innerHTML:'<div class="et-empty" role="alert"><p>Student records could not be loaded. Check your connection and try again.</p><button class="btn btn--secondary" onclick="loadStudents()">Try again</button></div>';
+        if(load)load.innerHTML='';
+      }finally{loadingStudents=false;if(studentRows.length)renderStudents();}
+    }
+
+    function renderStudents(){
+      const grid=document.getElementById('studentGrid');
+      const countLabel=document.getElementById('directoryCount');
+      const load=document.getElementById('directoryLoad');
+      if(!grid||!countLabel||!load)return;
+      const query=(document.getElementById('studentSearch')?.value||'').trim().toLocaleLowerCase();
+      const visible=studentRows.filter(student=>!query||`${student.full_name||''} ${student.admission_no||''}`.toLocaleLowerCase().includes(query));
+      countLabel.textContent=query?`${visible.length} matches in ${studentRows.length} loaded records`:`${studentRows.length.toLocaleString()} of ${studentCount.toLocaleString()} students loaded`;
+      grid.innerHTML=visible.length?visible.map(student=>{
+        const name=escapeHtml(student.full_name||'Unnamed student');
+        const initial=escapeHtml((student.full_name||'?').trim().charAt(0).toUpperCase());
+        const admission=escapeHtml(student.admission_no||'No admission number');
+        const gender=student.gender==='M'||student.gender==='Male'?'Male':student.gender==='F'||student.gender==='Female'?'Female':'Not recorded';
+        return `<article class="student-card"><div class="student-card-head"><div class="student-avatar" aria-hidden="true">${initial}</div><div style="min-width:0"><div class="student-card-name">${name}</div><div class="student-admission">${admission}</div></div></div><div class="student-card-meta"><span>${escapeHtml(gender)}</span><span class="badge badge--green">Active</span></div></article>`;
+      }).join(''):'<div class="et-empty"><p>'+(query?'No loaded student matches that search. Load more records or change the search.':'No active student records were found.')+'</p></div>';
+      if(nextOffset<studentCount){
+        load.innerHTML='<button class="btn btn--secondary" type="button" onclick="loadStudents()"'+(loadingStudents?' disabled':'')+'>Load more students</button>';
+      }else load.innerHTML='';
+    }
+
+    function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
+  </script>
+  <script src="../../js/assistant.js"></script>
+</body>
+</html>

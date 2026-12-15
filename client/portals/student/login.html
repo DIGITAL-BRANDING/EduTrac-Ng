@@ -3,7 +3,7 @@
 <head>
   <link rel="icon" href="/icons/icon-96.png" type="image/png">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0a6e3f">
   <meta name="mobile-web-app-capable" content="yes">
@@ -129,6 +129,7 @@
 let currentSchoolId   = null;
 let allSchools        = [];
 let searchTimeout     = null;
+try { localStorage.removeItem('et_student_session'); } catch {}
 
 // ── Initialise ───────────────────────────────────────────────
 (async () => {
@@ -278,7 +279,6 @@ async function studentLogin() {
       logged_in_at: new Date().toISOString()
     };
     sessionStorage.setItem('et_student_session', JSON.stringify(studentSession));
-    localStorage.setItem('et_student_session', JSON.stringify(studentSession));
 
     window.location.href = 'index.html';
 

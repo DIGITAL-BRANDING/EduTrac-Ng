@@ -3,7 +3,7 @@
 <head>
   <link rel="icon" href="/icons/icon-96.png" type="image/png">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0a6e3f">
   <meta name="mobile-web-app-capable" content="yes">
@@ -24,11 +24,11 @@
       --radius:14px;--radius-sm:10px;--transition:all .18s ease;
     }
     html,body{height:100%;font-family:var(--B);-webkit-font-smoothing:antialiased;}
-    body{min-height:100vh;background:#f8faf8;color:var(--INK);overflow-x:hidden;}
+    body{min-height:100vh;min-height:100dvh;background:#f8faf8;color:var(--INK);overflow-x:hidden;}
 
-    .login-shell{min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr) 480px;background:linear-gradient(90deg,#f8faf8 0%,#f8faf8 58%,var(--S) 58%,var(--S) 100%);}
+    .login-shell{min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,480px);background:linear-gradient(90deg,#f8faf8 0%,#f8faf8 58%,var(--S) 58%,var(--S) 100%);}
     /* Left pane */
-    .l-pane{display:flex;flex-direction:column;min-height:100vh;padding:42px 56px 36px;position:relative;overflow:hidden;background-image:linear-gradient(90deg,rgba(4,11,8,.82),rgba(7,18,13,.64) 55%,rgba(7,18,13,.36)),url('icons/student_2.jpg');background-size:cover;background-position:center top;}
+    .l-pane{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;padding:42px 56px 36px;position:relative;overflow:hidden;background-image:linear-gradient(90deg,rgba(4,11,8,.82),rgba(7,18,13,.64) 55%,rgba(7,18,13,.36)),url('icons/student_2.jpg');background-size:cover;background-position:center top;}
     .l-pane::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.08),transparent 24%),radial-gradient(ellipse 55% 55% at 18% 78%,rgba(18,160,90,.24) 0%,transparent 68%);pointer-events:none;}
     .l-dots{position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,rgba(255,255,255,.06) 1px,transparent 1px);background-size:28px 28px;mask-image:linear-gradient(90deg,black,transparent 78%);}
     .l-top{position:relative;z-index:1;display:flex;align-items:center;gap:11px;}
@@ -63,8 +63,8 @@
     .flag-stripe{position:absolute;bottom:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--G) 33.33%,rgba(255,255,255,.6) 33.33%,rgba(255,255,255,.6) 66.66%,var(--G) 66.66%);}
 
     /* Right pane */
-    .r-pane{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:34px;background:var(--S);}
-    .r-inner{width:100%;max-width:392px;max-height:calc(100vh - 68px);overflow-y:auto;padding:28px;background:rgba(255,255,255,.88);border:1px solid rgba(220,230,225,.9);border-radius:18px;box-shadow:0 24px 80px rgba(8,18,13,.12);}
+    .r-pane{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;min-height:100dvh;padding:34px;background:var(--S);}
+    .r-inner{width:100%;max-width:392px;max-height:calc(100vh - 68px);max-height:calc(100dvh - 68px);overflow-y:auto;overscroll-behavior:contain;padding:28px;background:rgba(255,255,255,.88);border:1px solid rgba(220,230,225,.9);border-radius:18px;box-shadow:0 24px 80px rgba(8,18,13,.12);}
     .mobile-brand{display:none;align-items:center;gap:10px;margin-bottom:20px;}
     .mobile-brand img{width:38px;height:38px;border-radius:10px;object-fit:cover;}
     .mobile-brand strong{font-family:var(--H);font-size:17px;font-weight:900;}
@@ -131,8 +131,8 @@
     .demo-modal-title{font-size:11px;font-weight:800;color:var(--T3);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:14px;display:flex;align-items:center;gap:7px;}
     .demo-modal-close{position:absolute;top:12px;right:14px;background:none;border:none;font-size:22px;color:var(--T3);cursor:pointer;line-height:1;padding:2px 6px;border-radius:6px;transition:background .15s;}
     .demo-modal-close:hover{background:var(--GL);color:var(--G);}
-    @media(max-width:960px){.login-shell{display:block;background:var(--S);}.l-pane{display:none;}.r-pane{min-height:100vh;padding:24px 18px;background:linear-gradient(180deg,#f1f7f3,#fff);}.r-inner{max-height:none;padding:24px 20px;border-radius:16px;}.mobile-brand{display:flex;}.demo-float-btn{top:auto;right:18px;bottom:18px;padding:9px 14px;font-size:12px;}}
-    @media(max-width:480px){.demo-grid{grid-template-columns:1fr;}.tab-btn{font-size:11px;}.student-link,.result-link,.application-link{grid-template-columns:1fr;}.student-link a,.result-link a,.application-link a{width:100%;text-align:center;}.r-pane{padding:18px 12px;}.r-inner{padding:22px 16px;}.r-title{font-size:23px;}}
+    @media(max-width:960px){.login-shell{display:block;background:var(--S);}.l-pane{display:none;}.r-pane{min-height:100vh;min-height:100dvh;padding:calc(24px + env(safe-area-inset-top, 0px)) 18px;background:linear-gradient(180deg,#f1f7f3,#fff);}.r-inner{max-height:none;padding:24px 20px;border-radius:16px;}.mobile-brand{display:flex;}.demo-float-btn{top:auto;right:calc(18px + env(safe-area-inset-right, 0px));bottom:calc(18px + env(safe-area-inset-bottom, 0px));padding:9px 14px;font-size:12px;}}
+    @media(max-width:480px){.demo-grid{grid-template-columns:1fr;}.tab-btn{font-size:11px;}.student-link,.result-link,.application-link{grid-template-columns:1fr;}.student-link a,.result-link a,.application-link a{width:100%;min-height:44px;text-align:center;}.r-pane{padding:calc(18px + env(safe-area-inset-top, 0px)) 12px calc(82px + env(safe-area-inset-bottom, 0px));}.r-inner{padding:22px 16px;}.r-title{font-size:23px;}.form-ctrl{font-size:16px;}}
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
   <script src="js/config.js"></script>
@@ -387,19 +387,8 @@
       if (session) { const user = await getCurrentUser(); if (user) redirectByRole(user.role); }
     })();
 
-    function redirectByRole(role) {
-      const routes = {
-        admin:        'admin/index.html',
-        teacher:      'portals/staff/index.html',
-        parent:       'portals/parent/index.html',
-        exam_officer: 'portals/academic-office/index.html',
-        vp_academic:  'portals/academic-office/index.html',
-        vp_admin:     'portals/admin-office/student-admission.html',
-        registrar:    'portals/admin-office/student-admission.html',
-        accountant:   'portals/bursary/fee-tracker.html',
-        saas_owner:   'saas-console/index.html'
-      };
-      window.location.href = routes[role] || 'index.html';
+    function escapeLoginHtml(value) {
+      return String(value || '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
     }
 
     function fillDemo(email, pwd) {
@@ -477,7 +466,7 @@
         <div style="text-align:center;margin-bottom:24px;">
           <div style="width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,#0a6e3f,#12a05a);margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:28px;">🔐</div>
           <h2 style="font-family:var(--H);font-size:22px;font-weight:800;color:var(--INK);margin-bottom:6px;">Set Your Password</h2>
-          <p style="font-size:13px;color:var(--T3);line-height:1.65;">Welcome, <strong>${user.full_name}</strong>!<br>Please set a new password before continuing.</p>
+          <p style="font-size:13px;color:var(--T3);line-height:1.65;">Welcome, <strong>${escapeLoginHtml(user.full_name)}</strong>!<br>Please set a new password before continuing.</p>
         </div>
         <div id="pwChangeErr" style="display:none;background:#fee2e2;color:#991b1b;padding:10px 14px;border-radius:9px;font-size:13px;margin-bottom:16px;border:1px solid #fca5a5;"></div>
         <div class="form-grp">
@@ -514,7 +503,7 @@
       try {
         const { error } = await db.auth.updateUser({ password: pwd1 });
         if (error) throw new Error(error.message);
-        await db.from('users').update({ must_change_password: false }).eq('id', userId);
+        await apiRequest('/api/complete-password-change');
         redirectByRole(role);
       } catch (err) {
         errEl.textContent = err.message || 'Failed to update password. Please try again.';
@@ -880,46 +869,14 @@ async function verifyRegPin() {
   if (btn) { btn.disabled = true; btn.textContent = 'Verifying…'; }
 
   try {
-    let verified = false;
-
-    // ── Primary path: RPC (serial + pin) ─────────────────────────
-    try {
-      const { data: result, error: rpcErr } = await db.rpc('verify_scratch_pin', {
-        p_school_id: schoolId,
-        p_serial_no: serial,
-        p_pin:       pin,
-      });
-      if (!rpcErr && result?.valid) verified = true;
-      else if (!rpcErr && result?.error) throw new Error(result.error);
-    } catch (rpcEx) {
-      if (rpcEx.message && !rpcEx.message.includes('function')) throw rpcEx;
-      // RPC not updated yet — fall through to direct query
+    const { data: result, error: rpcErr } = await db.rpc('verify_scratch_pin', {
+      p_school_id: schoolId,
+      p_serial_no: serial,
+      p_pin: pin,
+    });
+    if (rpcErr || !result?.valid) {
+      throw new Error(result?.error || 'Scratch card could not be verified. Check the serial number and PIN, then try again.');
     }
-
-    // ── Fallback: direct query (for legacy cards / old RPC signature) ─
-    if (!verified) {
-      const { data: card, error: cardErr } = await db
-        .from('scratch_cards')
-        .select('id,is_used,uses_count,max_uses,card_type,expires_at')
-        .eq('school_id', schoolId)
-        .ilike('serial_no', serial)
-        .eq('pin', pin)
-        .maybeSingle();
-
-      if (cardErr) throw new Error('Unable to verify. Please try again.');
-      if (!card)   throw new Error('Scratch card not found. Check your Serial Number and PIN, and make sure you selected the correct school.');
-
-      if (card.is_used || (card.uses_count ?? 0) >= (card.max_uses ?? 1))
-        throw new Error('This scratch card has already been used. Please request a new card from the school office.');
-      if (card.expires_at && new Date(card.expires_at) < new Date())
-        throw new Error('This scratch card has expired. Please request a new card from the school office.');
-      if (card.card_type && card.card_type !== 'registration')
-        throw new Error('This is not a registration card. Please use a registration scratch card.');
-
-      verified = true;
-    }
-
-    if (!verified) throw new Error('Verification failed. Check your Serial Number and PIN.');
 
     // Load classes for this school
     const { data: cls } = await db.from('classes').select('id,name').eq('school_id', schoolId).order('name');

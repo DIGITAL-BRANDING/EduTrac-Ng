@@ -4,12 +4,25 @@
 
 // ── Sidebar toggle ───────────────────────────────────────────
 function toggleSidebar() {
-  document.getElementById('sidebar').classList.toggle('open');
-  document.getElementById('sidebarOverlay').classList.toggle('active');
+  const sidebar = document.getElementById('sidebar');
+  setSidebarOpen(!sidebar?.classList.contains('open'));
 }
 function closeSidebar() {
-  document.getElementById('sidebar').classList.remove('open');
-  document.getElementById('sidebarOverlay').classList.remove('active');
+  setSidebarOpen(false);
+}
+function setSidebarOpen(open) {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebarOverlay');
+  const trigger = document.querySelector('.topbar__toggle');
+  sidebar?.classList.toggle('open', Boolean(open));
+  overlay?.classList.toggle('active', Boolean(open));
+  document.body.classList.toggle('sidebar-open', Boolean(open));
+  trigger?.setAttribute('aria-expanded', String(Boolean(open)));
+}
+if (!window._etSidebarKeyboardBound) {
+  window._etSidebarKeyboardBound = true;
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeSidebar(); });
+  window.addEventListener('resize', () => { if (window.matchMedia('(min-width: 769px)').matches) closeSidebar(); });
 }
 
 // ── Admin Accordion Sidebar ───────────────────────────────────
@@ -296,7 +309,7 @@ function renderAdminLayout(activePage, pageTitle) {
     <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
     <div class="main-content">
       <div class="topbar">
-        <button class="topbar__toggle" onclick="toggleSidebar()">
+        <button class="topbar__toggle" type="button" aria-label="Open navigation menu" aria-controls="sidebar" aria-expanded="false" onclick="toggleSidebar()">
           <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         </button>
         <h1 class="topbar__title">${pageTitle}</h1>
@@ -432,7 +445,7 @@ function buildLayout({ navItems, bottomNavItems, activePage, pageTitle, roleLabe
     <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
     <div class="main-content">
       <div class="topbar">
-        <button class="topbar__toggle" onclick="toggleSidebar()"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+        <button class="topbar__toggle" type="button" aria-label="Open navigation menu" aria-controls="sidebar" aria-expanded="false" onclick="toggleSidebar()"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
         <h1 class="topbar__title">${pageTitle}</h1>
         <div class="topbar__actions" id="topbarActions"></div>
       </div>

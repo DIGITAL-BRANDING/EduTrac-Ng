@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icons/icon-96.png" type="image/png">
   <meta name="theme-color" content="#0a6e3f">
@@ -83,14 +83,6 @@ let activeComboId=null;
 // ── School-type helpers ─────────────────────────────────────────
 function getSchoolType(){ return currentUser?.schools?.school_type || window._schoolType || 'o_level'; }
 function getPeriodLabel(){ const t=getSchoolType(); return (t==='tertiary'||t==='vocational')?'Semester':'Term'; }
-
-const LEVEL_PRESETS = {
-  o_level:    ['Pre-Primary','Primary 1','Primary 2','Primary 3','Primary 4','Primary 5','Primary 6','JSS 1','JSS 2','JSS 3','SS 1','SS 2','SS 3'],
-  vocational: ['Basic Tech 1','Basic Tech 2','Vocational Level 1','Vocational Level 2','Vocational Level 3'],
-  islamic:    ['Nursery','Primary 1','Primary 2','Primary 3','JSS 1','JSS 2','JSS 3','SS 1','SS 2','SS 3','Tahfiz Year 1','Tahfiz Year 2','Tahfiz Year 3'],
-  tertiary:   ['Pre-ND','ND I','ND II','HND I','HND II','Year 1','Year 2','Year 3','Year 4','Year 5','Postgraduate'],
-};
-function getLevelsForType(){ return LEVEL_PRESETS[getSchoolType()] || LEVEL_PRESETS.o_level; }
 
 function openEdit(html){ document.getElementById('editBox').innerHTML=html; document.getElementById('editOverlay').classList.add('active'); }
 function closeEdit(){ document.getElementById('editOverlay').classList.remove('active'); }
@@ -318,7 +310,6 @@ async function deleteProgram(id, name){
 //  TAB 2 — LEVELS
 // ═══════════════════════════════════════════════════════════════
 function renderLevels(el) {
-  const presetLevels = getLevelsForType();
   el.innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
       <div class="card">
@@ -326,16 +317,17 @@ function renderLevels(el) {
           <span class="card__title">All Levels (${levels.length})</span>
           <button class="btn btn--primary btn--sm" onclick="openAddLevel(null)">+ New Level</button>
         </div>
-        <p style="font-size:12px;color:var(--ink-3);margin-bottom:10px;">Levels can belong to a programme or stand alone. Classes are assigned to levels.</p>
+        <p style="font-size:12px;color:var(--ink-3);margin-bottom:10px;">Create the stages your school actually uses. Classes are attached to a stage, and each stage can belong to a programme.</p>
         <div id="levelListWrap" style="max-height:420px;overflow-y:auto;"></div>
       </div>
       <div class="card" style="background:var(--surface-3);align-self:flex-start;">
-        <div class="card__header"><span class="card__title">Quick Load Levels</span></div>
-        <p style="font-size:12px;color:var(--ink-3);margin-bottom:10px;">Load the standard levels for your school type (<strong>${esc(getSchoolType().replace('_',' '))}</strong>) in one click.</p>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
-          ${presetLevels.map(n=>`<span style="padding:3px 10px;border-radius:100px;font-size:12px;background:var(--primary-light);color:var(--primary);border:1px solid var(--primary);">${esc(n)}</span>`).join('')}
-        </div>
-        <button class="btn btn--secondary btn--sm" onclick="loadPresetLevels()">Load These Levels</button>
+        <div class="card__header"><span class="card__title">Create a progression</span></div>
+        <p style="font-size:12px;color:var(--ink-3);margin-bottom:10px;">Enter one stage per line in the order learners progress. Use the names that match your school, programme, or training model.</p>
+        <div class="form-group"><label class="form-label" for="levelSequenceProgram">Programme</label>
+          <select id="levelSequenceProgram" class="form-control"><option value="">— School-wide stages —</option>${programs.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+        <div class="form-group"><label class="form-label" for="levelSequence">Stages</label>
+          <textarea id="levelSequence" class="form-control" rows="8" placeholder="Nursery 1&#10;Nursery 2&#10;Primary 1&#10;Primary 2"></textarea></div>
+        <button class="btn btn--secondary btn--sm" onclick="saveLevelSequence()">Add stages in order</button>
       </div>
     </div>
   `;
@@ -412,30 +404,37 @@ async function saveLevel(id){
   closeEdit(); await loadAll(); renderTab(); toast(id?'Level updated!':'Level added!','success');
 }
 async function deleteLevel(id, name){
-  if (!confirm(`Delete level "${name}"? Classes assigned to it will lose their level.`)) return;
+  const assigned=classes.filter(c=>c.level_id===id).length;
+  if(assigned){toast(`Reassign the ${assigned} class${assigned===1?'':'es'} before deleting this stage.`,'error');return;}
+  if (!confirm(`Delete stage "${name}"? This action cannot be undone.`)) return;
   const { error } = await db.from('levels').delete().eq('id', id);
   if (error) { toast('Error: '+error.message,'error'); return; }
   await loadAll(); renderTab(); toast('Level deleted.','success');
 }
-async function loadPresetLevels(){
-  const names = getLevelsForType();
-  if (!confirm(`Load ${names.length} preset levels for your school type? Duplicates will be skipped.`)) return;
-  const rows = names.map((name,i)=>({ school_id: currentUser.school_id, name, sort_order: i+1 }));
-  const { error } = await db.from('levels').upsert(rows, { onConflict: 'school_id,name' });
-  if (error) { toast('Error: '+error.message,'error'); return; }
-  await loadAll(); renderTab(); toast(`${names.length} levels loaded!`,'success');
+async function saveLevelSequence(){
+  const names=[...new Set(document.getElementById('levelSequence').value.split(/\r?\n/).map(name=>name.trim()).filter(Boolean))];
+  if(!names.length){toast('Enter at least one stage name, one per line.','error');return;}
+  if(names.length>40){toast('Add no more than 40 stages at a time.','error');return;}
+  const existing=new Set(levels.map(level=>level.name.trim().toLowerCase()));
+  const fresh=names.filter(name=>!existing.has(name.toLowerCase()));
+  if(!fresh.length){toast('Those stages already exist for this school.','error');return;}
+  const start=Math.max(0,...levels.map(level=>Number(level.sort_order)||0))+1;
+  const programId=document.getElementById('levelSequenceProgram').value||null;
+  const rows=fresh.map((name,index)=>({school_id:currentUser.school_id,name,program_id:programId,sort_order:start+index}));
+  const {error}=await db.from('levels').insert(rows);
+  if(error){toast(friendlyError(error,'level'),'error');return;}
+  document.getElementById('levelSequence').value='';
+  await loadAll();renderTab();toast(`${fresh.length} stage${fresh.length===1?'':'s'} added in order.`,'success');
 }
 
 // ═══════════════════════════════════════════════════════════════
 //  TAB 3 — CLASSES
 // ═══════════════════════════════════════════════════════════════
 function renderClasses(el) {
-  const levelOpts = levels.length
-    ? levels.map(l=>{
+  const levelOpts = levels.map(l=>{
         const prog = programs.find(p => p.id === l.program_id);
         return `<option value="${l.id}" data-name="${esc(l.name)}">${esc(l.name)}${prog?' ('+esc(prog.name)+')':''}</option>`;
-      }).join('')
-    : getLevelsForType().map(n=>`<option value="" data-name="${esc(n)}">${esc(n)}</option>`).join('');
+      }).join('');
 
   el.innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
@@ -448,17 +447,13 @@ function renderClasses(el) {
         <div class="form-group"><label class="form-label">Class Name <span class="required">*</span></label>
           <input id="newClassName" class="form-control" placeholder="e.g. JSS 1A, Year 1 Science"></div>
         <div class="form-group">
-          <label class="form-label">Level</label>
+          <label class="form-label">Academic stage <span class="required">*</span></label>
           <select id="newClassLevel" class="form-control">
             <option value="">— Select Level —</option>
             ${levelOpts}
-            <option value="__custom__">+ Type custom level…</option>
           </select>
         </div>
-        <div class="form-group" id="customLevelGroup" style="display:none;">
-          <label class="form-label">Custom Level Name</label>
-          <input id="newClassLevelCustom" class="form-control" placeholder="Enter level name">
-        </div>
+        ${levels.length?'':'<p style="font-size:12px;color:var(--warning,#b45309);">Create your school stages first in the Levels tab. Each class must belong to a configured stage.</p>'}
         <div class="form-group"><label class="form-label">Combination</label>
           <select id="newClassCombo" class="form-control">
             <option value="">— None —</option>
@@ -475,18 +470,16 @@ function renderClasses(el) {
           <input type="number" id="newClassCapacity" class="form-control" placeholder="e.g. 40" min="1"></div>
         <button class="btn btn--primary" onclick="addClass()">+ Add Class</button>
         <hr style="margin:16px 0;border-color:var(--border);">
-        <div class="form-group"><label class="form-label">Bulk Add (comma-separated)</label>
-          <input id="bulkClasses" class="form-control" placeholder="JSS 1A, JSS 1B, SS 1A"></div>
+        <div class="form-group"><label class="form-label">Bulk Add classes (comma-separated)</label>
+          <input id="bulkClasses" class="form-control" placeholder="Blue, Green, Gold"></div>
+        <div class="form-group"><label class="form-label">Apply to stage</label>
+          <select id="bulkClassLevel" class="form-control"><option value="">— Select stage —</option>${levelOpts}</select></div>
         <button class="btn btn--secondary" onclick="bulkAddClasses()">Bulk Add</button>
       </div>
     </div>`;
 
   renderClassesList();
 
-  const sel = document.getElementById('newClassLevel');
-  if (sel) sel.addEventListener('change', function(){
-    document.getElementById('customLevelGroup').style.display = this.value==='__custom__' ? 'block':'none';
-  });
 }
 
 function renderClassesList(){
@@ -524,8 +517,8 @@ function editClassModal(id){
     <h3>Edit Class</h3>
     <div class="form-group"><label class="form-label">Class Name <span class="required">*</span></label>
       <input id="ec-name" class="form-control" value="${esc(c.name)}"></div>
-    <div class="form-group"><label class="form-label">Level</label>
-      <select id="ec-level" class="form-control"><option value="">— None —</option>${levelOpts}</select></div>
+    <div class="form-group"><label class="form-label">Academic stage <span class="required">*</span></label>
+      <select id="ec-level" class="form-control"><option value="">— Select stage —</option>${levelOpts}</select></div>
     <div class="form-group"><label class="form-label">Combination</label>
       <select id="ec-combo" class="form-control"><option value="">— None —</option>${comboOpts}</select></div>
     <div class="form-group"><label class="form-label">Form Teacher</label>
@@ -540,9 +533,13 @@ function editClassModal(id){
 async function updateClass(id){
   const name = document.getElementById('ec-name').value.trim();
   if (!name) { toast('Enter a class name.','error'); return; }
+  const level=levels.find(l=>l.id===document.getElementById('ec-level').value);
+  if(!level){toast('Select an academic stage for this class.','error');return;}
   const { error } = await db.from('classes').update({
     name,
-    level_id: document.getElementById('ec-level').value || null,
+    level_id: level.id,
+    level: level.name,
+    program_id: level.program_id || null,
     combination_id: document.getElementById('ec-combo').value || null,
     teacher_id: document.getElementById('ec-teacher').value || null,
     capacity: parseInt(document.getElementById('ec-capacity').value) || null,
@@ -553,13 +550,11 @@ async function updateClass(id){
 async function addClass(){
   const name = document.getElementById('newClassName').value.trim();
   if (!name) { toast('Enter a class name.','error'); return; }
-  const levelSel = document.getElementById('newClassLevel');
-  let levelId = levelSel.value || null, levelName = null;
-  if (levelId === '__custom__') { levelId = null; levelName = document.getElementById('newClassLevelCustom').value.trim() || null; }
-  else if (levelId) { levelName = levels.find(l => l.id === levelId)?.name || null; }
+  const level=levels.find(l=>l.id===document.getElementById('newClassLevel').value);
+  if(!level){toast('Select an academic stage for this class.','error');return;}
   const { error } = await db.from('classes').insert({
     school_id: currentUser.school_id, name,
-    level_id: levelId, level: levelName,
+    level_id: level.id, level: level.name, program_id: level.program_id || null,
     combination_id: document.getElementById('newClassCombo').value || null,
     teacher_id: document.getElementById('newClassTeacher').value || null,
     capacity: parseInt(document.getElementById('newClassCapacity').value) || null,
@@ -574,8 +569,12 @@ async function addClass(){
 }
 async function bulkAddClasses(){
   const names = document.getElementById('bulkClasses').value.split(',').map(n=>n.trim()).filter(Boolean);
-  if (!names.length) return;
-  const { error } = await db.from('classes').insert(names.map(name=>({ school_id: currentUser.school_id, name })));
+  if (!names.length) { toast('Enter at least one class name.','error'); return; }
+  const level=levels.find(l=>l.id===document.getElementById('bulkClassLevel').value);
+  if(!level){toast('Select an academic stage for these classes.','error');return;}
+  const { error } = await db.from('classes').insert(names.map(name=>({
+    school_id:currentUser.school_id,name,level_id:level.id,level:level.name,program_id:level.program_id||null
+  })));
   if (error) { toast('Error: '+error.message,'error'); return; }
   document.getElementById('bulkClasses').value = '';
   await loadAll(); renderTab(); toast(`${names.length} classes added!`,'success');

@@ -3,7 +3,7 @@
 <head>
   <link rel="icon" href="/icons/icon-96.png" type="image/png">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0a6e3f">
   <meta name="mobile-web-app-capable" content="yes">
@@ -28,25 +28,16 @@
   if (!user) return;
   const body = document.getElementById('pageBody');
 
-  // Get current term
-  const { data: term } = await db.from('terms')
-    .select('*').eq('school_id', user.school_id).eq('is_current', true).maybeSingle();
-
-  // SOURCE 1: Classes where this teacher is the Form Teacher (classes.teacher_id)
-  // This is set from Admin → Classes → Edit → Form Teacher
-  const { data: formClasses } = await db.from('classes')
-    .select('id, name, level')
-    .eq('teacher_id', user.id)
-    .eq('school_id', user.school_id);
-
-  // SOURCE 2: Subject assignments (class_subjects.teacher_id)
-  // This is set from Admin → Staff → Assign Subjects
-  const { data: allAssignments, error: assignErr } = await db.from('class_subjects')
-    .select('class_id, subject_id, term_id, classes(id,name,level), subjects(id,name,code)')
-    .eq('teacher_id', user.id)
-    .eq('school_id', user.school_id);
-
-  if (assignErr) console.error('Class assignment query error:', assignErr);
+  const [termRes, formClassRes, assignmentRes] = await Promise.all([
+    db.from('terms').select('*').eq('school_id', user.school_id).eq('is_current', true).maybeSingle(),
+    db.from('classes').select('id, name, level').eq('teacher_id', user.id).eq('school_id', user.school_id),
+    db.from('class_subjects').select('class_id, subject_id, term_id, classes(id,name,level), subjects(id,name,code)').eq('teacher_id', user.id).eq('school_id', user.school_id),
+  ]);
+  const term=termRes.data;
+  const formClasses=formClassRes.data||[];
+  const allAssignments=assignmentRes.data||[];
+  const queryErrors=[termRes.error,formClassRes.error,assignmentRes.error].filter(Boolean);
+  if(queryErrors.length)console.error('[Teacher dashboard] Initial data query errors:',queryErrors);
 
   // Merge both sources into one unified classMap
   const classMap = {};
@@ -81,19 +72,23 @@
   const myClasses = Object.values(classMap);
 
   // Attendance today
-  const today = new Date().toISOString().split('T')[0];
-  const takenToday = [];
-  for (const cls of myClasses) {
-    const { count } = await db.from('attendance').select('id', {count:'exact',head:true})
-      .eq('class_id', cls.id).eq('date', today);
-    if (count > 0) takenToday.push(cls.id);
+  const today = new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Lagos'});
+  const classIds=myClasses.map(cls=>cls.id);
+  let attendanceError=null;
+  let attendanceRows=[];
+  if(classIds.length){
+    const attendanceRes=await db.from('attendance').select('class_id').eq('school_id',user.school_id).eq('date',today).in('class_id',classIds);
+    attendanceError=attendanceRes.error;
+    attendanceRows=attendanceRes.data||[];
   }
+  const takenToday=new Set(attendanceRows.map(row=>row.class_id));
 
   body.innerHTML = `
     <div class="page-header">
       <h1>Good ${getGreeting()}, ${user.full_name.split(' ')[0]}! <span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span></h1>
-      <p>${term ? term.name + ' Term' : 'No current term set'} · ${new Date().toLocaleDateString('en-NG',{weekday:'long',day:'numeric',month:'long'})}</p>
+      <p>${term ? term.name : 'No current term set'} · ${new Date().toLocaleDateString('en-NG',{timeZone:'Africa/Lagos',weekday:'long',day:'numeric',month:'long'})}</p>
     </div>
+    ${queryErrors.length||attendanceError?`<div role="status" style="margin-bottom:16px;padding:12px 14px;border:1px solid #f5d38a;background:#fffbeb;color:#854d0e;border-radius:10px;font-size:13px;">Some dashboard information could not be refreshed. Please reload this page; if it continues, contact your school admin.</div>`:''}
     <div class="stat-grid">
       <div class="stat-card">
         <div class="stat-card__icon"><span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg></span>️</div>
@@ -107,7 +102,7 @@
       </div>
       <div class="stat-card">
         <div class="stat-card__icon"><span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="15" y2="16"/></svg></span></div>
-        <div class="stat-card__value" style="color:var(--success)">${takenToday.length}/${myClasses.length}</div>
+        <div class="stat-card__value" style="color:var(--success)">${attendanceError?'—':`${takenToday.size}/${myClasses.length}`}</div>
         <div class="stat-card__label">Attendance Today</div>
       </div>
     </div>
@@ -120,7 +115,7 @@
       ${myClasses.length ? `
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;">
           ${myClasses.map(cls => `
-            <div style="border:1.5px solid ${takenToday.includes(cls.id)?'var(--success)':'var(--border)'};border-radius:var(--radius);padding:16px;background:var(--surface);position:relative;">
+            <div style="border:1.5px solid ${takenToday.has(cls.id)?'var(--success)':'var(--border)'};border-radius:var(--radius);padding:16px;background:var(--surface);position:relative;">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
                 <div>
                   <div style="font-size:16px;font-weight:800;color:var(--ink);">${cls.name}</div>
@@ -137,7 +132,9 @@
                 <a href="score-entry.html?class=${cls.id}" class="btn btn--secondary btn--sm"><span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/></svg></span> Scores</a>
                 <a href="students.html?class=${cls.id}" class="btn btn--ghost btn--sm"><span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Students</a>
               </div>
-              ${takenToday.includes(cls.id) 
+              ${attendanceError
+                ? '<div style="font-size:11px;color:var(--ink-3);margin-top:10px;">Attendance status unavailable</div>'
+                : takenToday.has(cls.id)
                 ? '<div style="font-size:11px;color:var(--success);margin-top:10px;font-weight:600;"><span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> Attendance taken today</div>' 
                 : '<div style="font-size:11px;color:var(--warning);margin-top:10px;font-weight:600;">⏳ Attendance pending</div>'}
             </div>

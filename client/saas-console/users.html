@@ -3,7 +3,7 @@
 <head>
   <link rel="icon" href="/icons/icon-96.png" type="image/png">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>EduTrack NG — All Users</title>
   <link rel="stylesheet" href="../assets/css/global.css">
   <style>
@@ -226,8 +226,9 @@ function goPage(p) { currentPage = p; renderPage(); }
 
 async function toggleUserStatus(userId, currentlyActive) {
   const newStatus = !currentlyActive;
-  const { error } = await db.from('users').update({ is_active: newStatus }).eq('id', userId);
-  if (error) { toast('Failed to update user', 'error'); return; }
+  try {
+    await apiRequest('/api/set-user-status', { body: { user_id:userId, is_active:newStatus } });
+  } catch (error) { toast(error.message || 'Failed to update user', 'error'); return; }
 
   const u = allUsers.find(x => x.id === userId);
   if (u) u.is_active = newStatus;
@@ -257,8 +258,7 @@ async function toggleUserStatus(userId, currentlyActive) {
         <input class="form-input" type="email" id="newUserEmail" placeholder="owner@edutrack.ng">
       </div>
       <div class="form-group">
-        <label class="form-label">Temporary Password *</label>
-        <input class="form-input" type="password" id="newUserPassword" placeholder="Min 8 characters">
+        <div class="form-hint">A secure invitation link will be emailed so the new platform owner can set their password.</div>
       </div>
       <div class="form-group">
         <label class="form-label">Phone</label>
@@ -282,32 +282,20 @@ async function toggleUserStatus(userId, currentlyActive) {
 async function createUser() {
   const name     = document.getElementById('newUserName').value.trim();
   const email    = document.getElementById('newUserEmail').value.trim();
-  const password = document.getElementById('newUserPassword').value;
   const phone    = document.getElementById('newUserPhone').value.trim();
   const role     = document.getElementById('newUserRole').value;
 
-  if (!name || !email || !password) { toast('Name, email and password are required', 'error'); return; }
-  if (password.length < 8) { toast('Password must be at least 8 characters', 'error'); return; }
+  if (!name || !email) { toast('Name and email are required', 'error'); return; }
 
-  // Sign up new user via Supabase Auth
-  const { data: authData, error: authErr } = await db.auth.signUp({ email, password });
-  if (authErr) { toast('Auth error: ' + authErr.message, 'error'); return; }
+  let created;
+  try {
+    created = await apiRequest('/api/create-platform-user', { body: { full_name:name, email, phone } });
+  } catch (error) { toast(error.message || 'Could not create user', 'error'); return; }
 
-  // Insert into users table
-  const { error: dbErr } = await db.from('users').insert({
-    id: authData.user.id,
-    full_name: name,
-    phone,
-    role,
-    school_id: null,
-    is_active: true
-  });
-  if (dbErr) { toast('DB error: ' + dbErr.message, 'error'); return; }
-
-  toast('User created! They will receive a confirmation email.');
+  toast(`Invitation sent to ${email}.`);
   closeModal('createUserModal');
 
-  allUsers.unshift({ id: authData.user.id, full_name: name, phone, role, is_active: true, created_at: new Date().toISOString(), schools: null });
+  allUsers.unshift({ ...created.user, schools: null });
   renderSummary();
   renderTable();
 }

@@ -1,6 +1,6 @@
 // ============================================================
 //  EduTrack NG — Supabase Client & Shared Utilities
-//  Credentials are loaded from Netlify Snippet Injection
+//  Credentials are loaded from js/config.js
 // ============================================================
 
 const SUPABASE_URL      = (window.__EDUTRAC_CONFIG__ || {}).SUPABASE_URL;
@@ -8,8 +8,8 @@ const SUPABASE_ANON_KEY = (window.__EDUTRAC_CONFIG__ || {}).SUPABASE_ANON_KEY;
 
 if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
   console.error(
-    '❌ EduTrack NG: SUPABASE_URL or SUPABASE_ANON_KEY missing.\n' +
-    'Check: Netlify → Site config → Build & deploy → Post processing → Snippet injection'
+    'EduTrack NG: SUPABASE_URL or SUPABASE_ANON_KEY missing.\n' +
+    'Check js/config.js for production, or EDUTRAC_LOCAL_CONFIG for localhost.'
   );
 }
 
@@ -30,6 +30,37 @@ function getRootPath() {
 async function getSession() {
   const { data: { session } } = await db.auth.getSession();
   return session;
+}
+
+async function apiRequest(path, options = {}) {
+  const session = await getSession();
+  if (!session?.access_token) throw new Error('Your session has expired. Please sign in again.');
+  const apiBase = String((window.__EDUTRAC_CONFIG__ || {}).API_BASE_URL || '').replace(/\/$/, '');
+  const response = await fetch(apiBase + path, {
+    method: options.method || 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${session.access_token}`,
+    },
+    body: JSON.stringify(options.body || {}),
+  });
+  let result = {};
+  try { result = await response.json(); } catch (_) {}
+  if (!response.ok) throw new Error(result.error || 'The request could not be completed. Please try again.');
+  return result;
+}
+
+async function publicApiRequest(path, body = {}) {
+  const apiBase = String((window.__EDUTRAC_CONFIG__ || {}).API_BASE_URL || '').replace(/\/$/, '');
+  const response = await fetch(apiBase + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  let result = {};
+  try { result = await response.json(); } catch (_) {}
+  if (!response.ok) throw new Error(result.error || 'The request could not be completed. Please try again.');
+  return result;
 }
 
 async function getCurrentUser() {

@@ -6,18 +6,21 @@
 
 function getStudentSession() {
   try {
-    const s = sessionStorage.getItem('et_student_session') || localStorage.getItem('et_student_session');
+    const s = sessionStorage.getItem('et_student_session');
     return s ? JSON.parse(s) : null;
   } catch { return null; }
 }
+
+// Remove the legacy persistent student login once on this device. Student
+// portal sessions now end when the browser tab closes to protect shared devices.
+try { localStorage.removeItem('et_student_session'); } catch {}
 
 function requireStudentAuth() {
   const s = getStudentSession();
   if (!s) { window.location.href = 'login.html'; return null; }
   const loginTime = new Date(s.logged_in_at);
-  if (Date.now() - loginTime.getTime() > 8 * 60 * 60 * 1000) {
+  if (!Number.isFinite(loginTime.getTime()) || loginTime.getTime() > Date.now() || Date.now() - loginTime.getTime() > 8 * 60 * 60 * 1000) {
     sessionStorage.removeItem('et_student_session');
-    localStorage.removeItem('et_student_session');
     window.location.href = 'login.html';
     return null;
   }
@@ -27,8 +30,7 @@ function requireStudentAuth() {
 
 function studentLogout() {
   sessionStorage.removeItem('et_student_session');
-  localStorage.removeItem('et_student_session');
-  window.location.href = 'login.html';
+  window.location.replace('login.html');
 }
 
 function normaliseStudentSchoolType(type) {

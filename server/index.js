@@ -9,6 +9,8 @@ import lessonRoute from "./routes/lesson.js";
 import aiChatRoute from "./routes/aiChat.js";
 import provisionRoute from "./routes/provisionSchool.js";
 import resetPasswordRoute from "./routes/resetStaffPassword.js";
+import userRoutes from "./routes/users.js";
+import publicApplicationRoute from "./routes/publicApplication.js";
 
 dotenv.config();
 
@@ -24,8 +26,8 @@ app.use(
 );
 
 // ── CORS ──────────────────────────────────────────────────────────
-// In production, set CLIENT_ORIGIN to your Netlify URL.
-// Multiple origins can be comma-separated:  https://a.netlify.app,https://yourdomain.com
+// In production, set CLIENT_ORIGIN to the exact Cloudflare Pages/custom domain.
+// Multiple trusted origins can be comma-separated, without trailing slashes.
 const rawOrigins = process.env.CLIENT_ORIGIN || "";
 const allowedOrigins = rawOrigins.split(",").map((o) => o.trim()).filter(Boolean);
 
@@ -82,6 +84,22 @@ const passwordResetLimiter = rateLimit({
   message: { success: false, message: "Too many password reset attempts. Try again later." }
 });
 
+const accountInviteLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 15,
+  message: { error: "Too many account invitations. Please try again later." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const publicTrackingLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { error: "Too many status checks. Please wait a few minutes and try again." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // ── Apply Global Limiter to all /api Routes ───────────────────────
 app.use("/api", globalLimiter);
 
@@ -90,6 +108,13 @@ app.use("/api", lessonRoute);
 app.use("/api", aiLimiter, aiChatRoute);
 app.use("/api", provisionRoute);
 app.use("/api", passwordResetLimiter, resetPasswordRoute);
+app.use("/api/create-staff", accountInviteLimiter);
+app.use("/api/create-platform-user", accountInviteLimiter);
+app.use("/api/create-school-admin", accountInviteLimiter);
+app.use("/api/link-parent-students", accountInviteLimiter);
+app.use("/api/track-application", publicTrackingLimiter);
+app.use("/api", publicApplicationRoute);
+app.use("/api", userRoutes);
 
 // ── 404 for unknown routes ────────────────────────────────────────
 app.use((_req, res) => {

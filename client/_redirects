@@ -1,0 +1,3 @@
+# The API is hosted on Railway and called directly by the browser.
+# Cloudflare Pages does not proxy requests to external hosts through this file.
+/favicon.ico /icons/icon-96.png 302

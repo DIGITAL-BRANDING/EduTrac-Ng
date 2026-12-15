@@ -3,7 +3,7 @@
 <head>
   <link rel="icon" href="/icons/icon-96.png" type="image/png">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>EduTrack NG — All Schools</title>
   <link rel="stylesheet" href="../assets/css/global.css">
   <style>
@@ -477,7 +477,7 @@ function wizardNext() {
       <div class="wizard-step" style="display:none">
         <div class="wizard-label">Step 2 of 2 — First Admin Account</div>
         <p style="font-size:13px;color:var(--ink-3);margin-bottom:16px">
-          Create the school's first administrator. They will use these credentials to log in to the school admin portal.
+          Invite the school's first administrator. They will receive a secure link to set their password and sign in.
         </p>
         <div class="form-group">
           <label class="form-label">Admin Full Name *</label>
@@ -488,18 +488,12 @@ function wizardNext() {
           <input class="form-input" type="email" id="adminEmail" placeholder="admin@greenfieldacademy.edu.ng">
           <div class="field-hint">This will be the login email for the school admin</div>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-          <div class="form-group">
-            <label class="form-label">Temporary Password *</label>
-            <input class="form-input" type="password" id="adminPassword" placeholder="Min 8 characters">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Admin Phone</label>
-            <input class="form-input" id="adminPhone" placeholder="08012345678">
-          </div>
+        <div class="form-group">
+          <label class="form-label">Admin Phone</label>
+          <input class="form-input" id="adminPhone" placeholder="08012345678">
         </div>
         <div class="success-box">
-          <span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="9" y1="18" x2="15" y2="18"/><line x1="10" y1="22" x2="14" y2="22"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg></span> The admin will be asked to change their password on first login. Share these credentials securely — e.g. via WhatsApp or phone call, not email.
+          A secure invitation link will be emailed to the admin so they can set their own password.
         </div>
         <div id="createProgress" style="display:none;margin-top:12px;padding:12px;background:var(--bg);border-radius:var(--radius-sm);">
           <div style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink-2)">
@@ -531,27 +525,17 @@ async function createSchool() {
   const plan      = document.getElementById('newSchoolPlan').value;  // already clean value
   const adminName = document.getElementById('adminName').value.trim();
   const adminEmail= document.getElementById('adminEmail').value.trim();
-  const adminPwd  = document.getElementById('adminPassword').value;
   const adminPhone= document.getElementById('adminPhone').value.trim();
 
-  if (!adminName || !adminEmail || !adminPwd) {
-    toast('Admin name, email and password are required', 'error'); return;
+  if (!adminName || !adminEmail) {
+    toast('Admin name and email are required', 'error'); return;
   }
-  if (adminPwd.length < 8) { toast('Password must be at least 8 characters', 'error'); return; }
 
   // Show progress
   const prog = document.getElementById('createProgress');
   const progText = document.getElementById('progressText');
   prog.style.display = 'block';
   document.getElementById('wizardSubmit').disabled = true;
-
-  // ── STEP 0: Save current SaaS owner session BEFORE signUp ──
-  // signUp() replaces the active session — we must restore it afterwards
-  let ownerSession = null;
-  try {
-    const { data: { session } } = await db.auth.getSession();
-    ownerSession = session;
-  } catch(_) {}
 
   // ── STEP 1: Create school record ──────────────────────────
   progText.textContent = 'Creating school record…';
@@ -567,70 +551,27 @@ async function createSchool() {
     return;
   }
 
-  // ── STEP 2: Create auth user for admin ───────────────────
-  progText.textContent = 'Creating admin login account…';
-  const { data: authData, error: authErr } = await db.auth.signUp({
-    email: adminEmail,
-    password: adminPwd,
-    options: { data: { full_name: adminName, school_id: school.id, role: 'admin' } }
-  });
-
-  // ── STEP 3: Immediately restore SaaS owner session ───────
-  // This MUST happen right after signUp, before any further DB calls
-  if (ownerSession) {
-    try {
-      await db.auth.setSession({
-        access_token:  ownerSession.access_token,
-        refresh_token: ownerSession.refresh_token,
-      });
-    } catch(restoreErr) {
-      console.warn('Session restore failed — you may need to log in again:', restoreErr);
-    }
-  }
-
-  if (authErr) {
-    // Roll back school record
-    await db.from('schools').delete().eq('id', school.id);
-    toast('Auth error: ' + authErr.message, 'error');
+  // ── STEP 2: Invite admin and create the profile server-side ─
+  progText.textContent = 'Sending the admin invitation…';
+  try {
+    await apiRequest('/api/create-school-admin', {
+      body: { school_id:school.id, full_name:adminName, email:adminEmail, phone:adminPhone }
+    });
+  } catch (inviteError) {
+    allSchools.unshift({ ...school });
+    schoolStats[school.id] = { students: 0, staff: 0, admins: 0 };
+    renderTable();
+    toast(`School created, but the admin invitation failed: ${inviteError.message}`, 'error');
     prog.style.display = 'none';
     document.getElementById('wizardSubmit').disabled = false;
     return;
   }
 
-  // ── STEP 4: Link admin profile with retry (FK race) ──────
-  progText.textContent = 'Linking admin to school…';
-  let userErr = null;
-  for (let attempt = 1; attempt <= 5; attempt++) {
-    const { error } = await db.from('users').upsert({
-      id: authData.user.id,
-      school_id: school.id,
-      full_name: adminName,
-      phone: adminPhone || null,
-      role: 'admin',
-      is_active: true
-    }, { onConflict: 'id' });
-    if (!error) { userErr = null; break; }
-    userErr = error;
-    const isFK = error.code === '23503' || (error.message || '').toLowerCase().includes('foreign key');
-    if (isFK && attempt < 5) {
-      await new Promise(r => setTimeout(r, 700 * attempt));
-      continue;
-    }
-    break;
-  }
-
-  if (userErr) {
-    toast('User record error: ' + userErr.message + ' — school created but admin link failed. Fix in Supabase dashboard.', 'error');
-    prog.style.display = 'none';
-    document.getElementById('wizardSubmit').disabled = false;
-    return;
-  }
-
-  // ── STEP 5: Seed default grading scale ───────────────────
+  // ── STEP 3: Seed default grading scale ───────────────────
   progText.textContent = 'Setting up grading scale…';
   await db.rpc('insert_default_grading_scale', { p_school_id: school.id });
 
-  // ── STEP 6: Log the action ───────────────────────────────
+  // ── STEP 4: Log the action ───────────────────────────────
   progText.textContent = 'Finalising…';
   await db.from('saas_audit_log').insert({
     action: 'school_created',
@@ -639,18 +580,18 @@ async function createSchool() {
     meta: { name: school.name, plan: school.plan, school_type: school.school_type, admin_email: adminEmail, admin_name: adminName }
   });
 
-  // ── STEP 7: Update local state & close modal ─────────────
+  // ── STEP 5: Update local state & close modal ─────────────
   allSchools.unshift({ ...school });
   schoolStats[school.id] = { students: 0, staff: 0, admins: 1 };
   prog.style.display = 'none';
   document.getElementById('wizardSubmit').disabled = false;
 
-  toast(`<span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> ${name} created! Admin: ${adminEmail}`);
+  toast(`${name} created. Invitation sent to ${adminEmail}.`);
   closeModal('addSchoolModal');
 
   // Reset form fields
   ['newSchoolName','newSchoolState','newSchoolLga','newSchoolPhone','newSchoolEmail',
-   'newSchoolAddress','adminName','adminEmail','adminPassword','adminPhone']
+   'newSchoolAddress','adminName','adminEmail','adminPhone']
     .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   document.getElementById('newSchoolPlan').value = 'free';
   document.getElementById('newSchoolType').value = 'o_level';

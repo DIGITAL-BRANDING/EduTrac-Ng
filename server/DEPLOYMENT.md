@@ -1,288 +1,106 @@
-# EduTrack NG — Deployment Guide
-## Netlify (Frontend) + Railway (Backend)
+# EduTrac NG deployment
 
----
+Production hosting uses **Cloudflare Pages for the static frontend** and
+**Railway for the Node.js API**. The browser talks directly to Railway, so
+Railway must allow the exact Cloudflare Pages/custom-domain origin through CORS.
 
-## Architecture Overview
-
-```
-Browser
-  │
-  ├─► Netlify CDN  (client/)
-  │     Static HTML, CSS, JS, PWA
-  │     /api/* → proxied to Railway
-  │
-  └─► Railway      (server/)
-        Express API
-        POST /api/ai-chat
-        POST /api/ai-chat
-        POST /api/generate-lesson
-        POST /api/provision-school
-        POST /api/reset-staff-password
-        GET  /health
+```text
+Browser ── static pages/assets ──> Cloudflare Pages (client/)
+Browser ── /api/* ───────────────> Railway Express API (server/)
+Browser ── auth/database ────────> Supabase (public URL + anon key)
+Railway ── privileged operations > Supabase (service-role key, server only)
 ```
 
-All `/api/*` calls from the browser hit Netlify first, which transparently
-proxies them to your Railway backend. This avoids any CORS issues and keeps
-your Railway URL out of client-side code.
+## 1. Deploy the API to Railway
 
----
+1. Connect the GitHub repository to a Railway service.
+2. Set **Root Directory** to `/server` and use `/server/railway.toml` as the
+   Railway config file if Railway does not detect it automatically.
+3. Add these variables in the Railway service's **production** environment:
 
-## Step 0 — Prerequisites
+   | Variable | Value |
+   | --- | --- |
+   | `SUPABASE_URL` | Supabase project URL |
+   | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role key; keep only in Railway |
+   | `CLIENT_ORIGIN` | Exact Cloudflare Pages/custom domains, comma-separated, no trailing slash |
+   | `CLIENT_URL` | Canonical production frontend URL, used for invitation/reset links |
+   | `OPENAI_API_KEY` | Optional; required for lesson generation |
+   | `OPENAI_LESSON_MODEL` | Optional; defaults to `gpt-4o-mini` |
+   | `ANTHROPIC_API_KEY` | Optional; required for AI chat |
 
-- A **GitHub** account with a repo containing your project
-- A **Netlify** account — [netlify.com](https://netlify.com) (free tier is fine)
-- A **Railway** account — [railway.app](https://railway.app) (free $5 credit/month)
-- Your API keys ready: Supabase, Anthropic, OpenAI
+   Do not set `PORT`; Railway supplies it. Never put the service-role key in
+   `client/`, Cloudflare variables, or browser code.
 
-**Recommended repo structure:**
-```
-edutrac/
-├── client/          ← Netlify deploys this
-│   ├── netlify.toml
-│   ├── js/config.js
-│   └── ...
-└── server/          ← Railway deploys this
-    ├── railway.toml
-    ├── package.json
-    ├── index.js
-    └── ...
-```
+4. Generate a Railway public domain. Verify `https://<railway-domain>/health`
+   returns JSON with `status: "ok"`.
+5. Copy that exact API domain into `API_BASE_URL` in `client/js/config.js`
+   (no trailing slash). The checked-in value is the existing Railway domain;
+   update it if the Railway service uses a different domain.
 
----
+## 2. Deploy the frontend to Cloudflare Pages
 
-## Step 1 — Push to GitHub
+Create a Pages project from the same GitHub repository. Use these settings:
 
-```bash
-# From your project root
-git init
-git add .
-git commit -m "Initial commit"
-git remote add origin https://github.com/YOUR_USERNAME/edutrac.git
-git push -u origin main
-```
+| Cloudflare Pages setting | Value |
+| --- | --- |
+| Production branch | `main` (or the branch used for production) |
+| Root directory | `client` |
+| Build command | `node scripts/build-cloudflare.mjs` |
+| Build output directory | `dist` |
 
-> **Tip:** Make sure `.gitignore` in `server/` includes `.env` so your
-> real secrets are never committed.
+The build script copies the deployable static app to `client/dist` while leaving
+Netlify-only edge functions, local config, and environment files out of the
+published site. The `client/_headers` and `client/_redirects` files are copied
+to the output and read by Cloudflare Pages. They set browser security/cache
+headers and the favicon redirect. There is no external API proxy: the frontend
+calls the Railway domain directly, which is why exact CORS configuration is
+required.
 
----
+After the first successful deployment, copy the production `*.pages.dev` URL.
+If you add a custom domain, use that as the canonical URL. In Railway, set:
 
-## Step 2 — Deploy the Backend on Railway
-
-### 2a. Create a New Railway Project
-
-1. Go to [railway.app](https://railway.app) → **New Project**
-2. Choose **Deploy from GitHub repo**
-3. Select your `edutrac` repo
-4. Railway will detect the project — click **Add service → GitHub Repo**
-
-### 2b. Set the Root Directory
-
-In the Railway service settings:
-
-1. Go to your service → **Settings** tab
-2. Under **Source**, set **Root Directory** to `server`
-3. Railway will now only look inside `server/` for the Node.js app
-
-### 2c. Set Environment Variables
-
-In Railway → your service → **Variables** tab, add:
-
-| Variable                   | Value                                      |
-|----------------------------|--------------------------------------------|
-| `CLIENT_ORIGIN`            | `https://YOUR_SITE.netlify.app`            |
-| `SUPABASE_URL`             | `https://nbgdjwuoiglkrmdeezsk.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY`| your Supabase service role key             |
-| `ANTHROPIC_API_KEY`        | your Anthropic API key                     |
-| `OPENAI_API_KEY`           | your OpenAI API key                        |
-
-> **Do NOT set `PORT`** — Railway injects it automatically.
-
-### 2d. Deploy
-
-Railway auto-deploys when you push to `main`. After the build finishes:
-
-1. Go to your service → **Settings** → **Networking**
-2. Click **Generate Domain** to get a public URL
-3. **Copy your Railway URL** — you'll need it in the next steps.
-   It looks like: `https://edutrac-backend-production.up.railway.app`
-
-### 2e. Verify the Backend is Live
-
-```bash
-curl https://YOUR_RAILWAY_URL/health
-# Expected: {"status":"ok","timestamp":"..."}
+```text
+CLIENT_ORIGIN=https://<your-project>.pages.dev,https://<your-custom-domain>
+CLIENT_URL=https://<your-custom-domain>
 ```
 
----
+Use only origins that you own. Add a Cloudflare preview origin to
+`CLIENT_ORIGIN` only when you need to test that specific preview.
 
-## Step 3 — Update the Client Config Files
+## 3. Configure Supabase Auth redirects
 
-Before deploying the frontend you must replace the two placeholders:
+In Supabase Dashboard → **Authentication → URL Configuration**:
 
-### 3a. `client/js/config.js`
+- Set **Site URL** to the canonical production Cloudflare URL.
+- Add the production Pages URL and custom domain to **Additional Redirect URLs**;
+  include `/**` if redirects to nested pages are needed.
+- Keep local development URLs such as `http://127.0.0.1:5500/**` only if local
+  Auth testing is needed.
+- For preview deployments, add a narrowly scoped wildcard for this Pages
+  project only; do not allow arbitrary preview providers/domains.
 
-Open `client/js/config.js` and replace `REPLACE_WITH_RAILWAY_URL` with your
-Railway URL (**without** a trailing slash):
+This is needed for password reset and invitation links that redirect to
+`reset-password.html`.
 
-```js
-API_BASE_URL: 'https://edutrac-backend-production.up.railway.app',
-```
+## 4. Verify the deployment
 
-### 3b. `client/netlify.toml`
+- Open the Cloudflare site and load `/login.html`, `/saas-console/login.html`,
+  and one nested portal page directly, then refresh each page.
+- In browser DevTools → Network, confirm `/health` on Railway returns 200 and
+  API calls have the Cloudflare `Access-Control-Allow-Origin` response header.
+- Test sign-in and password reset with a test account, then verify each role's
+  access against the intended school.
+- Test AI endpoints only after adding their provider keys in Railway.
+- Check the browser console for blocked CORS, Supabase Auth redirect, and
+  service-worker errors. Check the Cloudflare response headers on `sw.js` and
+  private HTML pages; they must not be served with long-lived shared caching.
+- After changing frontend code or config, confirm the service worker updates
+  and test once in a clean browser profile to rule out an older offline cache.
 
-Open `client/netlify.toml` and replace `REPLACE_WITH_RAILWAY_URL` in the
-redirect block:
+## Local configuration
 
-```toml
-[[redirects]]
-  from   = "/api/*"
-  to     = "https://edutrac-backend-production.up.railway.app/api/:splat"
-  status = 200
-  force  = true
-```
-
-Commit and push both changes:
-
-```bash
-git add client/js/config.js client/netlify.toml
-git commit -m "chore: set Railway backend URL"
-git push
-```
-
----
-
-## Step 4 — Deploy the Frontend on Netlify
-
-### 4a. Create a New Netlify Site
-
-1. Go to [app.netlify.com](https://app.netlify.com) → **Add new site → Import from Git**
-2. Connect your GitHub account and select your `edutrac` repo
-3. Configure the build settings:
-
-| Setting          | Value    |
-|------------------|----------|
-| Base directory   | `client` |
-| Build command    | *(leave blank — no build step)* |
-| Publish directory| `client` |
-
-> Netlify auto-discovers `netlify.toml` inside `client/` and uses it.
-
-4. Click **Deploy site**
-
-### 4b. Get Your Netlify URL
-
-After deploy, Netlify gives you a URL like `https://random-name.netlify.app`.
-
-You can rename it under **Site settings → General → Site name**.
-
-### 4c. Update Railway CORS
-
-Go back to Railway → **Variables** and update `CLIENT_ORIGIN` to your
-real Netlify URL:
-
-```
-CLIENT_ORIGIN=https://your-site-name.netlify.app
-```
-
-Railway redeploys automatically.
-
----
-
-## Step 5 — Custom Domain (Optional)
-
-### Netlify custom domain
-1. **Site settings → Domain management → Add custom domain**
-2. Add your domain (e.g. `app.edutrac.ng`)
-3. Update your DNS provider's CNAME to `your-site.netlify.app`
-4. Netlify auto-provisions HTTPS via Let's Encrypt
-
-### After adding a custom domain
-Remember to update `CLIENT_ORIGIN` in Railway to your custom domain:
-```
-CLIENT_ORIGIN=https://app.edutrac.ng
-```
-
----
-
-## Step 6 — Post-Deployment Checklist
-
-- [ ] `https://YOUR_RAILWAY_URL/health` returns `{"status":"ok"}`
-- [ ] Netlify site loads without the red config-error banner
-- [ ] Login page works and authenticates via Supabase
-- [ ] AI chat responds (tests the `/api/ai-chat` → Railway proxy)
-- [ ] Lesson generator works (tests `/api/generate-lesson`)
-- [ ] School provisioning works from the SaaS console
-- [ ] PWA installs correctly on mobile (check `manifest.json` and `sw.js`)
-- [ ] Service worker offline page shows when network is cut
-
----
-
-## Environment Variables Reference
-
-### Railway (server/.env in production)
-
-| Variable                    | Required | Description                                  |
-|-----------------------------|----------|----------------------------------------------|
-| `CLIENT_ORIGIN`             | Yes      | Netlify URL for CORS — e.g. `https://x.netlify.app` |
-| `SUPABASE_URL`              | Yes      | Your Supabase project URL                    |
-| `SUPABASE_SERVICE_ROLE_KEY` | Yes      | Supabase service role key (never expose publicly) |
-| `ANTHROPIC_API_KEY`         | Yes      | For `/api/ai-chat`                           |
-| `OPENAI_API_KEY`            | Yes      | For `/api/generate-lesson`                   |
-| `PORT`                      | Auto     | Set by Railway — do not override             |
-
-### Netlify (no env vars needed)
-
-All secrets live on Railway. Netlify only serves static files and proxies
-`/api/*` to Railway — no secrets required on the Netlify side.
-
----
-
-## Troubleshooting
-
-### CORS errors in the browser console
-- Verify `CLIENT_ORIGIN` in Railway exactly matches your Netlify URL (no trailing slash)
-- Check that the `/api/*` redirect in `netlify.toml` points to your Railway URL
-- Railway redeploys on env var changes — wait ~30 seconds and retry
-
-### Railway build fails
-- Make sure **Root Directory** is set to `server` in Railway service settings
-- Confirm `server/package.json` has `"start": "node index.js"` in scripts
-- Check Railway build logs for missing packages
-
-### Netlify deploys but API calls 404
-- Confirm the `[[redirects]]` block in `netlify.toml` has the correct Railway URL
-- Make sure `API_BASE_URL` in `config.js` is set (not `''` or the placeholder)
-- Test the redirect: `curl https://YOUR_NETLIFY_URL/api/health` should return `{"status":"ok"}`
-
-### PWA not installing
-- Netlify must serve over HTTPS (it does by default)
-- Check browser DevTools → Application → Service Workers for registration errors
-- The `sw.js` cache header (`no-cache`) is already set in `netlify.toml`
-
----
-
-## How API Calls Flow
-
-```
-Browser fetch('/api/ai-chat', ...)
-    │
-    ▼
-Netlify Edge (redirect rule)
-    │  from: /api/*
-    │  to:   https://railway-url/api/:splat
-    │
-    ▼
-Railway Express
-    POST /api/ai-chat
-    → rate-limited
-    → proxied to Anthropic
-    → response returned
-    │
-    ▼
-Back to Browser
-```
-
-Because Netlify proxies the request (status 200, not 301/302), the browser
-always sees requests going to the same Netlify origin — no CORS preflight,
-no Railway URL exposed to end users.
+For local browser tests, `client/js/config.js` deliberately does not fall back
+to production Supabase when the site is opened on `localhost` or `127.0.0.1`.
+Configure a local/staging Supabase URL and anon key in the browser's
+`EDUTRAC_LOCAL_CONFIG` localStorage entry. The backend `.env` should use the
+same local/staging Supabase project, never a production service-role key.

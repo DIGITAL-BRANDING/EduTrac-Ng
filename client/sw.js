@@ -1,5 +1,5 @@
 // ============================================================
-//  EduTrack NG — Service Worker v3.2 (ENHANCED)
+//  EduTrack NG — Service Worker v3.4 (ENHANCED)
 //  ─────────────────────────────────────────────────────────
 //  IMPROVEMENTS vs v3.1:
 //   ① Better offline fallback for unmemoized pages
@@ -11,7 +11,7 @@
 //   ⑦ Broadcast offline state to clients
 // ============================================================
 
-const SW_VERSION    = 'v3.3';
+const SW_VERSION    = 'v3.4';
 const SHELL_CACHE   = `edutrack-${SW_VERSION}-shell`;
 const PORTAL_CACHE  = `edutrack-${SW_VERSION}-portal`;
 const CDN_CACHE     = `edutrack-${SW_VERSION}-cdn`;
@@ -186,6 +186,10 @@ self.addEventListener('fetch', event => {
     event.respondWith(handleCdn(request, url));
     return;
   }
+
+  // Railway API and Supabase are cross-origin. Never cache their responses:
+  // GET endpoints can contain private school/user data and must stay network-only.
+  if (url.origin !== self.location.origin) return;
 
   // ── 3. Portal HTML navigation — network-first + SW cache ─
   if (isPortalPage(url) &&
