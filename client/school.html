@@ -61,7 +61,7 @@
       document.body.dataset.template=layout;
       document.body.classList.remove('modern','classic','vibrant');document.body.classList.add(layout);
       const logo=safeHttps(s.logo_url),image=safeHttps(page.hero_image_url),phone=page.contact_phone||s.phone||'',email=page.contact_email||s.email||'',wa=String(page.whatsapp||'').replace(/\D/g,'');
-      const applyUrl=data.school.admission_method==='online_form'?`/student-application.html?school_id=${encodeURIComponent(s.id)}`:`/student-application.html?school_id=${encodeURIComponent(s.id)}`;
+      const applyUrl=`/student-application.html?school_id=${encodeURIComponent(s.id)}`;
       const resultUrl=s.results_method==='account_login'?'/login.html':`/portals/parent/result-checker.html?school=${encodeURIComponent(s.id)}`;
       const studentUrl=`/portals/student/login.html?school=${encodeURIComponent(s.id)}`;
       const title=page.title||`A brighter future starts at ${name}`;

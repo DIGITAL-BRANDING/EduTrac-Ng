@@ -316,6 +316,7 @@
 <script>
 let step=1, schools=[], lastRef='', lastAppData=null, passportDataUrl=null, uploadedDocs={};
 let _resolvedSchool=null; // resolved through a school-specific link or verified registration card
+let _requestedSchoolId=null; // school selected by a public landing page; still requires card validation when configured
 let _admissionMethod='scratch_card';
 const total=4;
 const requiredByStep={1:['intendedProgram'],2:['fullName','gender','dob','address'],3:['parentName','parentPhone']};
@@ -378,6 +379,10 @@ async function validateCardAndRevealSchool(){
     }
 
     if(!schoolId)throw new Error('Could not identify a school for this card. Contact your school admin.');
+    if(cardType!=='registration')throw new Error('This is not a student registration card. Please use a registration card from the school.');
+    if(_requestedSchoolId&&schoolId!==_requestedSchoolId){
+      throw new Error('This card belongs to a different school. Please use a registration card issued by the school you selected.');
+    }
 
     // Fetch school details — only after card is proven valid
     const{data:school,error:schErr}=await db.from('schools')
@@ -702,7 +707,7 @@ function handleDocUpload(docId,label,input){
 async function applyPrefillFromQuery(){
   const p=new URLSearchParams(location.search);
   const schoolId=p.get('school_id');
-  if(schoolId){await prepareOnlineApplication(schoolId);return;}
+  if(schoolId){await prepareSchoolApplication(schoolId);return;}
   const serial=p.get('serial'),pin=p.get('pin');
   if(serial)document.getElementById('serialNo').value=serial.toUpperCase();
   if(pin)document.getElementById('scratchPin').value=pin;
@@ -713,31 +718,48 @@ async function applyPrefillFromQuery(){
   }
 }
 
-async function prepareOnlineApplication(schoolId){
+async function prepareSchoolApplication(schoolId){
   const{data,error}=await db.rpc('get_public_admission_config',{p_school_id:schoolId});
   if(error||!data?.ok)throw new Error(data?.error||error?.message||'Could not load this school application.');
-  if(data.school?.admission_method!=='online_form'){
-    throw new Error('This school requires a registration scratch card. Please use the card application link.');
+  const school=data.school;
+  if(!school?.id)throw new Error('Could not identify this school application.');
+  if(school.admission_method==='online_form'){
+    await prepareOnlineApplication(school);
+    return;
   }
+  if(school.admission_method!=='scratch_card')throw new Error('This school has not enabled online student applications. Please contact the school office.');
+
+  // Keep the visitor on the selected school's flow, but do not accept a
+  // school_id as proof of card ownership. The card RPC must still validate it.
+  _requestedSchoolId=school.id;
+  _admissionMethod='scratch_card';
+  document.getElementById('admissionHeadline').textContent=`Apply to ${school.name}`;
+  document.getElementById('admissionIntro').textContent='Enter a student registration scratch card issued by this school, then complete the application form.';
+  document.getElementById('p1').querySelector('h2').textContent='Validate registration card';
+  document.getElementById('p1').querySelector('.panel-sub').textContent=`Enter the serial number and PIN from ${school.name}'s registration card.`;
+  document.getElementById('admissionMethodStep').innerHTML='<span>1</span> Validate the school registration card';
+}
+
+async function prepareOnlineApplication(school){
   _admissionMethod='online_form';
-  _resolvedSchool=data.school;
-  document.getElementById('schoolId').value=data.school.id;
+  _resolvedSchool=school;
+  document.getElementById('schoolId').value=school.id;
   requiredByStep[1]=['intendedProgram'];
   document.getElementById('serialCardField').style.display='none';
   document.getElementById('pinCardField').style.display='none';
   document.getElementById('validateCardRow').style.display='none';
   const box=document.getElementById('resolvedSchoolBox');
   box.style.display='flex';
-  document.getElementById('resolvedSchoolName').textContent=data.school.name;
-  document.getElementById('resolvedSchoolSub').textContent=[data.school.lga,data.school.state].filter(Boolean).join(', ');
+  document.getElementById('resolvedSchoolName').textContent=school.name;
+  document.getElementById('resolvedSchoolSub').textContent=[school.lga,school.state].filter(Boolean).join(', ');
   const logo=document.getElementById('resolvedSchoolLogo');
-  if(data.school.logo_url)logo.innerHTML=`<img src="${esc(data.school.logo_url)}" alt="School logo" style="width:100%;height:100%;object-fit:cover;">`;
+  if(school.logo_url)logo.innerHTML=`<img src="${esc(school.logo_url)}" alt="School logo" style="width:100%;height:100%;object-fit:cover;">`;
   document.getElementById('p1').querySelector('h2').textContent='Online application';
   document.getElementById('p1').querySelector('.panel-sub').textContent='Complete the application form. No scratch card is required.';
-  document.getElementById('admissionHeadline').textContent=`Apply to ${data.school.name}`;
+  document.getElementById('admissionHeadline').textContent=`Apply to ${school.name}`;
   document.getElementById('admissionIntro').textContent='Complete the online application and the school registrar will review it.';
   document.getElementById('admissionMethodStep').innerHTML='<span>1</span> Complete the online application form';
-  if(data.school.logo_url){const successLogo=document.getElementById('successLogo');if(successLogo){successLogo.src=data.school.logo_url;successLogo.alt=data.school.name;}}
+  if(school.logo_url){const successLogo=document.getElementById('successLogo');if(successLogo){successLogo.src=school.logo_url;successLogo.alt=school.name;}}
   await loadSchoolSelects();
   renderDocUploads();
 }
