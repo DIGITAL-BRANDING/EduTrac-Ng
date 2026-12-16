@@ -5,6 +5,11 @@ alter table public.schools
   add column if not exists public_slug text,
   add column if not exists landing_template text not null default 'modern';
 
+-- Remove any earlier slug normalizer before backfilling, so readable hyphens
+-- are preserved if an earlier draft of this migration was tried.
+drop trigger if exists trg_set_school_public_slug on public.schools;
+drop trigger if exists trg_guard_school_public_site_admin_fields on public.schools;
+
 create or replace function public.make_school_public_slug(p_name text)
 returns text
 language plpgsql
@@ -51,11 +56,10 @@ create unique index if not exists schools_public_slug_uidx on public.schools(pub
 
 do $constraints$
 begin
-  if not exists (select 1 from pg_constraint where conrelid='public.schools'::regclass and conname='schools_public_slug_format_check') then
-    alter table public.schools add constraint schools_public_slug_format_check
-      check (public_slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(public_slug) <= 48
-        and public_slug not in ('www','api','app','admin','login','portal','saas','support','mail','ftp','edutrac'));
-  end if;
+  alter table public.schools drop constraint if exists schools_public_slug_format_check;
+  alter table public.schools add constraint schools_public_slug_format_check
+    check (public_slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(public_slug) <= 48
+      and public_slug not in ('www','api','app','admin','login','portal','saas','support','mail','ftp','edutrac'));
   if not exists (select 1 from pg_constraint where conrelid='public.schools'::regclass and conname='schools_landing_template_check') then
     alter table public.schools add constraint schools_landing_template_check
       check (landing_template in ('modern','classic','vibrant'));
@@ -158,5 +162,46 @@ revoke all on function public.get_public_admission_config(uuid) from public;
 grant execute on function public.get_public_admission_config(uuid) to anon, authenticated;
 revoke all on function public.get_public_school_config_by_slug(text) from public;
 grant execute on function public.get_public_school_config_by_slug(text) to anon, authenticated;
+
+-- Allow a school administrator to replace only that school's landing-page
+-- photo in the existing public school-assets bucket. Existing logo policies
+-- and uploads remain separate.
+drop policy if exists school_admin_upload_landing_photo on storage.objects;
+create policy school_admin_upload_landing_photo
+on storage.objects for insert to authenticated
+with check (
+  bucket_id='school-assets'
+  and exists (
+    select 1 from public.users u
+    where u.id=auth.uid()
+      and u.school_id is not null
+      and (u.role='admin' or 'admin'=any(coalesce(u.roles,'{}'::text[])))
+      and name ~ ('^logos/school-' || u.school_id::text || '-landing[.](jpg|png|webp)$')
+  )
+);
+
+drop policy if exists school_admin_update_landing_photo on storage.objects;
+create policy school_admin_update_landing_photo
+on storage.objects for update to authenticated
+using (
+  bucket_id='school-assets'
+  and exists (
+    select 1 from public.users u
+    where u.id=auth.uid()
+      and u.school_id is not null
+      and (u.role='admin' or 'admin'=any(coalesce(u.roles,'{}'::text[])))
+      and name ~ ('^logos/school-' || u.school_id::text || '-landing[.](jpg|png|webp)$')
+  )
+)
+with check (
+  bucket_id='school-assets'
+  and exists (
+    select 1 from public.users u
+    where u.id=auth.uid()
+      and u.school_id is not null
+      and (u.role='admin' or 'admin'=any(coalesce(u.roles,'{}'::text[])))
+      and name ~ ('^logos/school-' || u.school_id::text || '-landing[.](jpg|png|webp)$')
+  )
+);
 
 commit;

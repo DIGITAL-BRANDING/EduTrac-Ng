@@ -245,7 +245,7 @@ function renderTable(){
       : `<span class="badge badge-rejected"><span class="badge-dot"></span>Rejected</span>`;
     const date = a.submitted_at ? new Date(a.submitted_at).toLocaleDateString('en-NG',{day:'2-digit',month:'short',year:'numeric'}) : '—';
     const actionBtns = a.status === 'pending'
-      ? `<button class="action-btn btn-approve" onclick="event.stopPropagation();quickApprove('${a.id}')">✓ Approve</button>
+      ? `<button class="action-btn btn-approve" onclick="event.stopPropagation();quickApprove('${a.id}')">Review &amp; approve</button>
          <button class="action-btn btn-reject"  onclick="event.stopPropagation();quickReject('${a.id}')">✕</button>`
       : `<button class="action-btn btn-view" onclick="openPanel('${a.id}')">View</button>`;
 
@@ -275,7 +275,7 @@ function renderTable(){
 }
 
 async function quickApprove(id){
-  await approveAndProvision(id, '');
+  openPanel(id);
 }
 async function quickReject(id){
   if(!confirm('Reject this application?')) return;
@@ -285,6 +285,7 @@ async function quickReject(id){
 async function approveAndProvision(id, adminNote) {
   const a = allApplications.find(x => x.id === id);
   if (!a) return;
+  const landingTemplate=document.querySelector('input[name="approvalLandingTemplate"]:checked')?.value||'modern';
 
   const btn = document.querySelector(`[onclick*="${id}"]`);
   if (btn) { btn.disabled = true; btn.textContent = 'Provisioning…'; }
@@ -305,7 +306,7 @@ async function approveAndProvision(id, adminNote) {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${session.access_token}`,
       },
-      body: JSON.stringify({ application_id: id, admin_note: adminNote }),
+      body: JSON.stringify({ application_id: id, admin_note: adminNote, landing_template: landingTemplate }),
     });
     const data = await res.json();
 
@@ -316,6 +317,7 @@ async function approveAndProvision(id, adminNote) {
     // Show credentials to SaaS owner
     const msg = `✅ School Approved & Activated!\n\n` +
       `School: ${a.school_name}\n` +
+      `Website layout: ${landingTemplate}\n` +
       (data.public_url ? `School Website: ${data.public_url}\n` : '') +
       `Login Email: ${data.login_email}\n` +
       `Temporary Password: ${data.temp_password}\n\n` +
@@ -329,7 +331,7 @@ async function approveAndProvision(id, adminNote) {
 
   } catch (err) {
     alert('❌ Error: ' + err.message);
-    if (btn) { btn.disabled = false; btn.textContent = '✓ Approve'; }
+    if (btn) { btn.disabled = false; btn.textContent = 'Review & approve'; }
   }
 }
 
@@ -413,6 +415,14 @@ function openPanel(id){
     ${a.status === 'pending' ? `
     <div class="panel-section">
       <div class="panel-section-title">Decision</div>
+      <div style="font-size:12px;font-weight:800;margin:0 0 8px;color:var(--ink-2)">Choose the school website layout</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px">
+        ${[
+          {id:'modern',name:'Modern',color:'linear-gradient(135deg,#073d28,#0a6e3f)'},
+          {id:'classic',name:'Classic',color:'linear-gradient(135deg,#10263a,#254b68)'},
+          {id:'vibrant',name:'Vibrant',color:'linear-gradient(135deg,#35136c,#7144c7)'}
+        ].map(t=>`<label style="border:1.5px solid ${t.id==='modern'?'#6d28d9':'var(--border)'};border-radius:10px;overflow:hidden;cursor:pointer;background:white"><span style="display:block;height:35px;background:${t.color}"></span><span style="display:flex;align-items:center;gap:4px;padding:7px;font-size:11px;font-weight:700"><input type="radio" name="approvalLandingTemplate" value="${t.id}" ${t.id==='modern'?'checked':''} onchange="document.querySelectorAll('input[name=approvalLandingTemplate]').forEach(r=>r.closest('label').style.borderColor=r.checked?'#6d28d9':'var(--border)')">${t.name}</span></label>`).join('')}
+      </div>
       <div class="action-group">
         <textarea id="decisionNote" class="note-area" rows="2" placeholder="Optional: add a note (sent to admin via email)…"></textarea>
         <button class="action-lg action-approve-lg" onclick="approveAndProvision('${a.id}', document.getElementById('decisionNote')?.value?.trim()||'')">✓ Approve &amp; Activate School</button>

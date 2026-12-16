@@ -1,5 +1,5 @@
 // ============================================================
-//  EduTrack NG — Service Worker v3.5 (ENHANCED)
+//  EduTrack NG — Service Worker v3.6 (ENHANCED)
 //  ─────────────────────────────────────────────────────────
 //  IMPROVEMENTS vs v3.1:
 //   ① Better offline fallback for unmemoized pages
@@ -11,7 +11,7 @@
 //   ⑦ Broadcast offline state to clients
 // ============================================================
 
-const SW_VERSION    = 'v3.5';
+const SW_VERSION    = 'v3.6';
 const SHELL_CACHE   = `edutrack-${SW_VERSION}-shell`;
 const PORTAL_CACHE  = `edutrack-${SW_VERSION}-portal`;
 const CDN_CACHE     = `edutrack-${SW_VERSION}-cdn`;
@@ -23,7 +23,6 @@ const _inflightRequests = new Map();
 const APP_SHELL = [
   '/',
   '/index.html',
-  '/login.html',
   '/offline.html',
   '/manifest.json',
   // ★ config.js MUST be here — contains Supabase URL + anon key
@@ -198,7 +197,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // ── 4. Public navigation (/, /login.html…) — cache-first ─
+  // ── 4. Public navigation (/, /login.html…) — network-first ─
   if (request.destination === 'document' || request.mode === 'navigate') {
     event.respondWith(handlePublicNav(request));
     return;
@@ -308,27 +307,25 @@ async function handlePortalNav(request, url) {
 }
 
 async function handlePublicNav(request) {
-  const cached = await caches.match(request, { cacheName: SHELL_CACHE });
-  
-  // Background revalidate (non-blocking)
-  const networkPromise = deduplicatedFetch(request)
-    .then(resp => {
-      cacheResponse(SHELL_CACHE, request, resp);
-      return resp;
-    })
-    .catch(e => {
-      console.warn(`[SW ${SW_VERSION}] Network fetch failed:`, e.message);
-      return null;
-    });
-
-  // Return cache immediately if available, else wait for network
-  if (cached) {
-    // Fire revalidation in background but don't wait
-    networkPromise.catch(() => {});
-    return cached;
+  const url = new URL(request.url);
+  const path = url.pathname.toLowerCase();
+  const isAuthPage = /\/(login|register|reset-password)\.html$/.test(path);
+  try {
+    const freshRequest = new Request(request, { cache: 'no-store' });
+    const response = await deduplicatedFetch(freshRequest);
+    if (response?.ok && !isAuthPage && !url.search) cacheResponse(SHELL_CACHE, request, response);
+    return response;
+  } catch (e) {
+    console.warn(`[SW ${SW_VERSION}] Network navigation failed: ${url.pathname}`, e.message);
+    const cached = isAuthPage ? null : await caches.match(request, { cacheName: SHELL_CACHE });
+    if (cached) return cached;
+    const offlinePage = await caches.match('/offline.html', { cacheName: SHELL_CACHE });
+    if (offlinePage) return offlinePage;
+    return new Response(
+      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connection unavailable</title><body style="font:16px system-ui;max-width:34rem;margin:12vh auto;padding:24px;color:#183328"><h1>Connection unavailable</h1><p>EduTrac NG could not load this page. Check your connection and try again.</p><button onclick="location.reload()" style="padding:12px 18px">Try again</button></body></html>',
+      { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
+    );
   }
-
-  return networkPromise.then(r => r || caches.match('/offline.html', { cacheName: SHELL_CACHE }));
 }
 
 async function handleSubResource(request) {
@@ -430,7 +427,10 @@ self.addEventListener('message', event => {
 
   if (type === 'CACHE_URLS' && Array.isArray(urls)) {
     const safe = urls.filter(u => {
-      try { return !isSupabase(new URL(u, self.location.origin)); } catch { return false; }
+      try {
+        const url = new URL(u, self.location.origin);
+        return !isSupabase(url) && !/\/(login|register|reset-password)\.html$/i.test(url.pathname);
+      } catch { return false; }
     });
     Promise.allSettled(safe.map(u => {
       const url = new URL(u, self.location.origin);

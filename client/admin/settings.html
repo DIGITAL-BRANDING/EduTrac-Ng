@@ -777,8 +777,9 @@ async function renderLandingPage(){
       <div class="form-grid">${['Phone','Email','WhatsApp','Location'].map((label,i)=>`<div class="form-group"><label class="form-label">${label} contact label</label><input id="lpContactLabel${i+1}" class="form-control" maxlength="45"></div>`).join('')}</div>
       <div class="form-grid">
         <div class="form-group"><label class="form-label">Admissions notice</label><input id="lpAdmissionNote" class="form-control" maxlength="180" placeholder="Applications are now open"></div>
-        <div class="form-group"><label class="form-label">Hero image URL (HTTPS)</label><input id="lpHeroImage" class="form-control" type="url" maxlength="500" placeholder="https://example.com/school.jpg"></div>
+        <div class="form-group"><label class="form-label">Campus photo URL (HTTPS)</label><input id="lpHeroImage" class="form-control" type="url" maxlength="500" placeholder="https://example.com/school.jpg" oninput="previewLandingHeroImage()"></div>
       </div>
+      <div class="form-group"><label class="form-label">Upload or replace the campus photo</label><input id="lpHeroUpload" class="form-control" type="file" accept="image/jpeg,image/png,image/webp" onchange="uploadLandingHeroImage(this)"><small style="display:block;color:var(--ink-3);margin-top:5px;">Use a clear landscape photo of your school. JPG, PNG or WebP, up to 2 MB.</small><div id="lpHeroImagePreview" style="display:none;margin-top:12px;max-width:420px;"></div></div>
       <div class="form-grid">
         <div class="form-group"><label class="form-label">Contact phone</label><input id="lpPhone" class="form-control" maxlength="40"></div>
         <div class="form-group"><label class="form-label">Contact email</label><input id="lpEmail" class="form-control" type="email" maxlength="200"></div>
@@ -792,6 +793,36 @@ async function renderLandingPage(){
   ['phone','email','whatsapp','location'].forEach((key,i)=>values['lpContactLabel'+(i+1)]=page[key+'_label']||'');
   [1,2,3].forEach(i=>{values['lpFeature'+i+'Title']=page['feature'+i+'_title']||'';values['lpFeature'+i+'Text']=page['feature'+i+'_text']||'';});
   Object.entries(values).forEach(([id,value])=>{document.getElementById(id).value=value;});
+  previewLandingHeroImage();
+}
+
+function previewLandingHeroImage(){
+  const holder=document.getElementById('lpHeroImagePreview');
+  const value=document.getElementById('lpHeroImage')?.value.trim();
+  if(!holder)return;
+  if(!value){holder.style.display='none';holder.innerHTML='';return;}
+  try{if(new URL(value).protocol!=='https:')throw new Error('https');}catch{holder.style.display='none';holder.innerHTML='';return;}
+  holder.style.display='block';holder.innerHTML='';
+  const image=document.createElement('img');image.src=value;image.alt='School landing page photo preview';image.loading='lazy';image.style.cssText='width:100%;height:210px;object-fit:cover;border-radius:14px;border:1px solid var(--border);';
+  image.onerror=()=>{holder.textContent='The photo preview could not be loaded. Check the HTTPS image link.';};holder.appendChild(image);
+}
+
+async function uploadLandingHeroImage(input){
+  const file=input?.files?.[0];if(!file)return;
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){toast('Choose a JPG, PNG or WebP image.','error');input.value='';return;}
+  if(file.size>2*1024*1024){toast('The campus photo must be 2 MB or smaller.','error');input.value='';return;}
+  const ext=({ 'image/jpeg':'jpg','image/png':'png','image/webp':'webp' })[file.type];
+  const path=`logos/school-${currentUser.school_id}-landing.${ext}`;
+  try{
+    const{error}=await db.storage.from('school-assets').upload(path,file,{upsert:true,contentType:file.type,cacheControl:'3600'});
+    if(error)throw error;
+    const{data}=db.storage.from('school-assets').getPublicUrl(path);
+    document.getElementById('lpHeroImage').value=`${data.publicUrl}?v=${Date.now()}`;
+    previewLandingHeroImage();
+    await saveLandingPage();
+    toast('School photo uploaded and published.','success');
+  }catch(error){toast('Photo upload failed: '+(error.message||'Check the school-assets storage permissions.'),'error');}
+  finally{input.value='';}
 }
 
 async function saveLandingPage(){

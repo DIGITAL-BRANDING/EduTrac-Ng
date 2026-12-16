@@ -25,6 +25,14 @@
   Cache-Control: private, no-cache, no-store, must-revalidate
   Pragma: no-cache
 
+/school.html
+  Cache-Control: private, no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
+/portals/student/login.html
+  Cache-Control: private, no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
 /register.html
   Cache-Control: private, no-cache, no-store, must-revalidate
   Pragma: no-cache

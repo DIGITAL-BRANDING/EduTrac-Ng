@@ -14,7 +14,10 @@ import { cleanString, isUuid } from "../utils/validation.js";
 const router = express.Router();
 
 router.post("/provision-school", async (req, res) => {
-  const { application_id, admin_note } = req.body;
+  const { application_id, admin_note, landing_template } = req.body;
+  const selectedLandingTemplate = ["modern", "classic", "vibrant"].includes(landing_template)
+    ? landing_template
+    : "modern";
 
   if (!isUuid(application_id)) {
     return res.status(400).json({ error: "Valid application_id is required" });
@@ -111,6 +114,7 @@ router.post("/provision-school", async (req, res) => {
       website: cleanString(app.school_website, 200),
       is_active: true,
       plan: "free",
+      landing_template: selectedLandingTemplate,
     };
 
     let { data: school, error: schoolError } = await supabase
@@ -129,6 +133,7 @@ router.post("/provision-school", async (req, res) => {
         email: schoolPayload.email,
         phone: schoolPayload.phone,
         plan: "free",
+        landing_template: selectedLandingTemplate,
       };
 
       ({ data: school, error: schoolError } = await supabase
@@ -136,6 +141,14 @@ router.post("/provision-school", async (req, res) => {
         .insert([compatibleSchoolPayload])
         .select("id,name")
         .single());
+      if (isMissingColumnError(schoolError)) {
+        delete compatibleSchoolPayload.landing_template;
+        ({ data: school, error: schoolError } = await supabase
+          .from("schools")
+          .insert([compatibleSchoolPayload])
+          .select("id,name")
+          .single());
+      }
     }
 
     if (schoolError || !school?.id) {

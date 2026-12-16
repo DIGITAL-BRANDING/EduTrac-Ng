@@ -91,6 +91,13 @@ async function requireAuth(allowedRoles = []) {
 // Current-browser logout. The server revoke is best-effort; navigation/local
 // sign-out must still work when the network is unavailable.
 async function logout() {
+  // Clear this device's offline portal data before navigating away. This helper
+  // is not loaded on every page, so keep it optional like api/auth.js does.
+  try {
+    if (typeof clearPortalCacheOnLogout === 'function') clearPortalCacheOnLogout();
+  } catch (error) {
+    console.warn('Could not clear the offline portal cache:', error);
+  }
   try {
     if (db?.auth?.signOut) {
       await Promise.race([
@@ -103,7 +110,11 @@ async function logout() {
   } finally {
     try {
       const authKeys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
-        .filter(key => key && (key.includes('supabase') || key.includes('auth-token') || key.startsWith('et_user')));
+        .filter(key => key && (
+          key.includes('supabase') || key.includes('auth-token') ||
+          key.startsWith('et_user') || key.startsWith('et_student') ||
+          key === 'user' || key === 'et_pending_logout'
+        ));
       authKeys.forEach(key => localStorage.removeItem(key));
       sessionStorage.clear();
     } catch (error) {
