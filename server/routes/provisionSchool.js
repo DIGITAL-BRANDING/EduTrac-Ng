@@ -116,7 +116,7 @@ router.post("/provision-school", async (req, res) => {
     let { data: school, error: schoolError } = await supabase
       .from("schools")
       .insert([schoolPayload])
-      .select("id,name")
+      .select("id,name,public_slug")
       .single();
 
     if (isMissingColumnError(schoolError)) {
@@ -216,6 +216,8 @@ router.post("/provision-school", async (req, res) => {
     res.json({
       success: true,
       school_id: school.id,
+      public_slug: school.public_slug || null,
+      public_url: school.public_slug ? `https://${school.public_slug}.edutrac.k-tech.com.ng` : null,
       auth_user_id: authUserId,
       temp_password: tempPassword,
       login_email: adminEmail,

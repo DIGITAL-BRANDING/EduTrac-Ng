@@ -316,6 +316,7 @@ async function approveAndProvision(id, adminNote) {
     // Show credentials to SaaS owner
     const msg = `✅ School Approved & Activated!\n\n` +
       `School: ${a.school_name}\n` +
+      (data.public_url ? `School Website: ${data.public_url}\n` : '') +
       `Login Email: ${data.login_email}\n` +
       `Temporary Password: ${data.temp_password}\n\n` +
       `The admin must change their password on first login.\n` +

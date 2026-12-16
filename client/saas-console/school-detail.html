@@ -179,6 +179,7 @@ async function loadSchool() {
       <button class="dtab"        onclick="showTab('users',    this)">Users (${users.length})</button>
       <button class="dtab"        onclick="showTab('terms',    this)">Terms (${terms.length})</button>
       <button class="dtab"        onclick="showTab('billing',  this)">Billing</button>
+      <button class="dtab"        onclick="showTab('website',  this)">Public Website</button>
       <button class="dtab"        onclick="showTab('settings', this)">Actions</button>
     </div>
 
@@ -345,6 +346,37 @@ async function loadSchool() {
       </div>
     </div>
 
+    <!-- SaaS-managed public website -->
+    <div class="tab-pane" id="tab-website">
+      <div class="card" style="max-width:980px;margin-bottom:16px">
+        <div class="card__header"><span class="card__title">School website identity and design</span></div>
+        <p style="font-size:13px;color:var(--ink-3);line-height:1.6;margin:0 0 18px">The platform owner controls the public address and selects the school's starting layout. The school admin can still edit the page content from their settings.</p>
+        <label for="schoolPublicSlug" style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">School subdomain</label>
+        <div style="display:flex;align-items:center;gap:8px;max-width:620px;flex-wrap:wrap">
+          <span style="font-weight:700">https://</span>
+          <input id="schoolPublicSlug" class="form-control" maxlength="48" pattern="[a-z0-9]+" autocapitalize="off" autocomplete="off" spellcheck="false" style="max-width:230px" value="${schoolData.public_slug||''}" oninput="previewSchoolSiteAddress()">
+          <span style="font-weight:700">.edutrac.k-tech.com.ng</span>
+        </div>
+        <div id="schoolPublicSitePreview" style="font-size:13px;color:var(--ink-3);margin:8px 0 18px;word-break:break-all"></div>
+        <h3 style="font-size:14px;margin:20px 0 10px">Choose a layout</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px">
+          ${[
+            {id:'modern',title:'Modern',text:'Clean split hero, clear portal shortcuts and balanced feature cards.',color:'linear-gradient(135deg,#073d28,#0a6e3f)'},
+            {id:'classic',title:'Classic',text:'Formal school identity with an editorial, traditional presentation.',color:'linear-gradient(135deg,#10263a,#254b68)'},
+            {id:'vibrant',title:'Vibrant',text:'Bright, energetic style designed to stand out on mobile screens.',color:'linear-gradient(135deg,#35136c,#7144c7)'}
+          ].map(t=>`<label style="display:block;border:2px solid ${(schoolData.landing_template||'modern')===t.id?'#6d28d9':'var(--border)'};border-radius:14px;overflow:hidden;cursor:pointer;background:white">
+            <div style="height:72px;background:${t.color};display:flex;align-items:center;padding:14px;color:white;font-weight:800">${t.title} school website</div>
+            <div style="padding:12px"><div style="display:flex;align-items:center;gap:8px"><input type="radio" name="schoolLandingTemplate" value="${t.id}" ${(schoolData.landing_template||'modern')===t.id?'checked':''} onchange="previewSchoolSiteAddress()"><strong>${t.title}</strong></div><p style="font-size:12px;color:var(--ink-3);line-height:1.5;margin:7px 0 0">${t.text}</p></div>
+          </label>`).join('')}
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px">
+          <button class="btn btn--purple" onclick="saveSchoolPublicSite()">Save website setup</button>
+          <a id="schoolSitePreviewLink" class="btn btn--secondary" target="_blank" rel="noopener">Preview on current EduTrac domain</a>
+        </div>
+        <p style="font-size:12px;color:var(--ink-3);line-height:1.55;margin:14px 0 0">Custom school subdomains require the wildcard DNS and Cloudflare routing setup for <code>*.edutrac.k-tech.com.ng</code>.</p>
+      </div>
+    </div>
+
     <!-- Actions tab -->
     <div class="tab-pane" id="tab-settings">
       <div class="card" style="margin-bottom:16px">
@@ -369,6 +401,7 @@ async function loadSchool() {
     </div>
   `;
 
+  previewSchoolSiteAddress();
   if (window.innerWidth < 768) {
     document.querySelectorAll('.info-block').forEach(el => el.style.gridTemplateColumns = '1fr');
     document.querySelector('#tab-overview > div').style.gridTemplateColumns = '1fr';
@@ -380,6 +413,47 @@ function showTab(tab, el) {
   document.querySelectorAll('.dtab').forEach(t => t.classList.remove('active'));
   document.getElementById('tab-' + tab).classList.add('active');
   el.classList.add('active');
+}
+
+function suggestedSchoolSlug(name) {
+  return String(name||'school').toLowerCase().replace(/[^a-z0-9]/g,'')
+    .replace(/(internationalschool|secondaryschool|primaryschool|nurseryschool|schools?|academy|college|institute|university|educationalcentre|educationalcenter)$/,'')
+    .slice(0,48) || 'school';
+}
+
+function previewSchoolSiteAddress() {
+  const input=document.getElementById('schoolPublicSlug');
+  if(!input)return;
+  const slug=input.value.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,48);
+  if(input.value!==slug)input.value=slug;
+  const selected=document.querySelector('input[name="schoolLandingTemplate"]:checked')?.value||schoolData?.landing_template||'modern';
+  const previewSlug=slug||suggestedSchoolSlug(schoolData?.name);
+  const link=`https://${previewSlug}.edutrac.k-tech.com.ng`;
+  document.getElementById('schoolPublicSitePreview').innerHTML=`Public URL: <a href="${link}" target="_blank" rel="noopener">${link}</a>`;
+  const preview=document.getElementById('schoolSitePreviewLink');
+  preview.href=`../school.html?school_id=${encodeURIComponent(schoolData.id)}&template=${encodeURIComponent(selected)}`;
+  document.querySelectorAll('#tab-website label').forEach(label=>{
+    const radio=label.querySelector('input[name="schoolLandingTemplate"]');
+    label.style.borderColor=radio?.checked?'#6d28d9':'var(--border)';
+  });
+}
+
+async function saveSchoolPublicSite() {
+  if(!schoolData)return;
+  const slug=(document.getElementById('schoolPublicSlug')?.value||'').trim().toLowerCase()||suggestedSchoolSlug(schoolData.name);
+  const template=document.querySelector('input[name="schoolLandingTemplate"]:checked')?.value||'modern';
+  if(!/^[a-z0-9]{1,48}$/.test(slug)){toast('Use 1–48 lowercase letters or numbers for the subdomain.','error');return;}
+  if(!['modern','classic','vibrant'].includes(template)){toast('Choose one of the available website layouts.','error');return;}
+  const oldSlug=schoolData.public_slug,oldTemplate=schoolData.landing_template||'modern';
+  const {error}=await db.from('schools').update({public_slug:slug,landing_template:template}).eq('id',schoolData.id).select('id').single();
+  if(error){toast(error.code==='23505'?'That school address is already in use. Choose another one.':error.message,'error');return;}
+  schoolData.public_slug=slug;schoolData.landing_template=template;
+  await db.from('saas_audit_log').insert({
+    action:'school_public_site_changed',target_id:schoolData.id,target_type:'school',
+    meta:{name:schoolData.name,old_slug:oldSlug,new_slug:slug,old_template:oldTemplate,new_template:template}
+  });
+  previewSchoolSiteAddress();
+  toast('School website address and layout saved.','success');
 }
 
 async function updatePlan(newPlan) {
