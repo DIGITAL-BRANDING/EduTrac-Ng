@@ -34,6 +34,18 @@ async function studentLogout() {
     try{await db.rpc('revoke_student_portal_session',{p_portal_token:session.portal_token});}catch{}
   }
   sessionStorage.removeItem('et_student_session');
+  // Student records are sensitive and this portal is often used on shared phones.
+  if(session?.school_id&&session?.id){
+    const prefix=`et_student_cache_v2_${session.school_id}_${session.id}_`;
+    try{
+      const keys=[];
+      for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);
+        if(key?.startsWith(prefix))keys.push(key);
+      }
+      keys.forEach(key=>localStorage.removeItem(key));
+    }catch(error){console.warn('[Student] Could not clear offline student data:',error);}
+  }
   window.location.replace('login.html');
 }
 

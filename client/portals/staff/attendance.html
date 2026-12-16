@@ -36,34 +36,48 @@
 <script src="../../api/database.js"></script>
 <script src="../../api/auth.js"></script>
 <script src="../../api/calculations.js"></script>
+<script src="../../js/offline-store.js"></script>
 <script src="../../assets/js/sidebar.js"></script>
 <script>
-let currentUser, myClasses = [], currentTerm, studentsInClass = [], attendanceData = {};
+let currentUser, myClasses = [], currentTerm, studentsInClass = [], attendanceData = {}, offlineScope, syncPending = false;
 let isSubmitted = false;
 
 (async () => {
   currentUser = await initPage(['teacher', 'admin', 'vp_academic', 'exam_officer'], 'Attendance', 'attendance');
   if (!currentUser) return;
+  offlineScope = EduOfflineStore.makeScope(currentUser);
 
   document.getElementById('topbarActions').innerHTML = `
     <button class="btn btn--secondary no-print" onclick="window.print()"><span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span> Print</button>
     <button class="btn btn--secondary no-print" onclick="exportCSV()"><span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> Export</button>
   `;
 
-  const { data: term } = await db.from('terms').select('*').eq('school_id', currentUser.school_id).eq('is_current', true).maybeSingle();
-  currentTerm = term;
-
-  const [{ data: formClasses }, { data: allAssignments }] = await Promise.all([
-    db.from('classes').select('id,name').eq('teacher_id', currentUser.id).eq('school_id', currentUser.school_id),
-    db.from('class_subjects').select('class_id,term_id,classes(id,name)').eq('teacher_id', currentUser.id).eq('school_id', currentUser.school_id)
-  ]);
-
-  let assignments = allAssignments || [];
-  if (currentTerm) assignments = assignments.filter(a => a.term_id === currentTerm.id);
-  const classById = {};
-  (formClasses || []).forEach(c => { classById[c.id] = c; });
-  assignments.forEach(a => { if (a.classes && !classById[a.class_id]) classById[a.class_id] = a.classes; });
-  myClasses = Object.values(classById);
+  try {
+    const { data: term, error: termError } = await db.from('terms').select('*').eq('school_id', currentUser.school_id).eq('is_current', true).maybeSingle();
+    if (termError) throw termError;
+    currentTerm = term;
+    const [{ data: formClasses, error: classError }, { data: allAssignments, error: assignmentError }] = await Promise.all([
+      db.from('classes').select('id,name').eq('teacher_id', currentUser.id).eq('school_id', currentUser.school_id),
+      db.from('class_subjects').select('class_id,term_id,classes(id,name)').eq('teacher_id', currentUser.id).eq('school_id', currentUser.school_id)
+    ]);
+    if (classError) throw classError;
+    if (assignmentError) throw assignmentError;
+    let assignments = allAssignments || [];
+    if (currentTerm) assignments = assignments.filter(a => a.term_id === currentTerm.id);
+    const classById = {};
+    (formClasses || []).forEach(c => { classById[c.id] = c; });
+    assignments.forEach(a => { if (a.classes && !classById[a.class_id]) classById[a.class_id] = a.classes; });
+    myClasses = Object.values(classById);
+    await EduOfflineStore.saveSnapshot(offlineScope, 'staff-attendance-meta', { currentTerm, myClasses });
+  } catch (error) {
+    const cached = await EduOfflineStore.readSnapshot(offlineScope, 'staff-attendance-meta').catch(() => null);
+    if (!cached) {
+      showError('#pageBody', 'Connect online once to prepare your classes for offline attendance.');
+      return;
+    }
+    currentTerm = cached.currentTerm || null;
+    myClasses = cached.myClasses || [];
+  }
 
   const today = new Date().toISOString().split('T')[0];
   const preClass = new URLSearchParams(location.search).get('class') || '';
@@ -82,6 +96,7 @@ let isSubmitted = false;
     </div>
   `;
 
+  EduOfflineStore.flush(currentUser, db).catch(error => console.warn('[Offline] Attendance sync will retry:', error));
   if (preClass) loadClass();
 })();
 
@@ -92,22 +107,54 @@ async function loadClass() {
   if (!classId || !date || !currentTerm) return;
   showLoader('#attContainer', 'Loading students…');
 
-  const [{ data: enroll }, { data: existing }] = await Promise.all([
-    db.from('enrollments').select('student_id, students(id,full_name,admission_no)')
-      .eq('class_id', classId).eq('term_id', currentTerm.id),
-    db.from('attendance').select('student_id,status,recorded_by')
-      .eq('class_id', classId).eq('date', date).eq('school_id', currentUser.school_id)
-  ]);
-
-  studentsInClass = (enroll || []).map(e => e.students).filter(Boolean)
-    .sort((a, b) => a.full_name.localeCompare(b.full_name));
+  const rosterKey = `staff-attendance-roster:${currentTerm.id}:${classId}`;
+  const attendanceKey = `staff-attendance:${currentTerm.id}:${classId}:${date}`;
+  let existing = [];
+  try {
+    const [{ data: enroll, error: enrollError }, { data: remoteAttendance, error: attendanceError }] = await Promise.all([
+      db.from('enrollments').select('student_id, students(id,full_name,admission_no)')
+        .eq('class_id', classId).eq('term_id', currentTerm.id).eq('school_id', currentUser.school_id),
+      db.from('attendance').select('student_id,status,recorded_by,school_id,class_id,term_id,date')
+        .eq('class_id', classId).eq('date', date).eq('school_id', currentUser.school_id)
+    ]);
+    if (enrollError) throw enrollError;
+    if (attendanceError) throw attendanceError;
+    studentsInClass = (enroll || []).map(e => e.students).filter(Boolean)
+      .sort((a, b) => a.full_name.localeCompare(b.full_name));
+    existing = remoteAttendance || [];
+    await Promise.all([
+      EduOfflineStore.saveSnapshot(offlineScope, rosterKey, studentsInClass),
+      EduOfflineStore.saveSnapshot(offlineScope, attendanceKey, existing),
+    ]);
+  } catch (error) {
+    const [cachedRoster, cachedAttendance] = await Promise.all([
+      EduOfflineStore.readSnapshot(offlineScope, rosterKey).catch(() => null),
+      EduOfflineStore.readSnapshot(offlineScope, attendanceKey).catch(() => null),
+    ]);
+    if (!cachedRoster) {
+      showError('#attContainer', 'This class has not been prepared on this device. Connect online and open it once.');
+      return;
+    }
+    studentsInClass = cachedRoster;
+    existing = cachedAttendance || [];
+  }
+  const pending = (await EduOfflineStore.listOutbox(offlineScope).catch(() => []))
+    .filter(item => item.table === 'attendance' && item.status === 'pending');
+  pending.forEach(item => (item.payload || []).forEach(row => {
+    if (row.class_id === classId && row.date === date && row.school_id === currentUser.school_id) {
+      const index = existing.findIndex(a => a.student_id === row.student_id);
+      if (index < 0) existing.push(row); else existing[index] = { ...existing[index], ...row };
+    }
+  }));
   attendanceData = {};
   (existing || []).forEach(a => attendanceData[a.student_id] = a.status);
 
   // Show submitted notice if any attendance has been saved for this class+date
+  syncPending = pending.some(item => (item.payload || []).some(row => row.class_id === classId && row.date === date));
   if (existing?.length) {
     isSubmitted = true; // already saved — show the submitted notice
   }
+  if (syncPending) isSubmitted = true;
 
   if (!studentsInClass.length) { showEmpty('#attContainer', 'No students enrolled in this class this term.'); return; }
   renderList();
@@ -119,7 +166,7 @@ function renderList() {
   const marked = Object.keys(attendanceData).length;
 
   document.getElementById('attContainer').innerHTML = `
-    ${isSubmitted ? `<div class="submitted-notice"><span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> <strong>Attendance submitted to admin.</strong> You can update and re-submit if needed.</div>` : ''}
+    ${isSubmitted ? `<div class="submitted-notice"><span class="icon-svg" style="display:inline-flex;align-items:center;vertical-align:middle;line-height:1;"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> <strong>${syncPending ? 'Saved on this device. Waiting to sync.' : 'Attendance submitted to admin.'}</strong> ${syncPending ? 'Keep this device data until it syncs.' : 'You can update and re-submit if needed.'}</div>` : ''}
     <div class="card" style="padding:0;">
       <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
         <div>
@@ -201,13 +248,27 @@ async function saveAtt(submit = false) {
   }));
 
   if (!rows.length) { toast('Please mark at least one student.', 'info'); return; }
-  const { error } = await db.from('attendance').upsert(rows, { onConflict: 'student_id,class_id,date,school_id' });
-  if (error) { toast(error.message, 'error'); return; }
-
-  isSubmitted = submit;
-  toast(submit ? `✓ Attendance submitted to admin! (${rows.length} students)` : `Saved ${rows.length} records.`, 'success');
-  renderList();
+  try {
+    const queued = await EduOfflineStore.enqueueUpsert(currentUser, 'attendance', rows, ['school_id','date','student_id','class_id']);
+    await EduOfflineStore.saveSnapshot(offlineScope, `staff-attendance:${currentTerm.id}:${classId}:${date}`,
+      rows.map(row => ({ student_id: row.student_id, status: row.status, recorded_by: row.recorded_by, ...row })));
+    await EduOfflineStore.flush(currentUser, db);
+    const savedItem = (await EduOfflineStore.listOutbox(offlineScope)).find(item => item.id === queued.id);
+    isSubmitted = submit;
+    syncPending = savedItem?.status !== 'synced';
+    renderList();
+    if (syncPending) toast(`Saved on this device and waiting to sync${savedItem?.last_error ? `: ${savedItem.last_error}` : ' when online'}.`, 'warning');
+    else toast(submit ? `Attendance synced for ${rows.length} students.` : `Saved and synced ${rows.length} records.`, 'success');
+  } catch (error) {
+    toast('Could not save offline attendance: ' + error.message, 'error');
+  }
 }
+
+window.addEventListener('online', async () => {
+  if (!currentUser || !offlineScope) return;
+  const result = await EduOfflineStore.flush(currentUser, db).catch(() => ({ pending: 1 }));
+  if (!result.pending && document.getElementById('classSelect')?.value) loadClass();
+});
 
 function exportCSV() {
   if (!studentsInClass.length) { toast('Load a class first.', 'info'); return; }

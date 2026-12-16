@@ -1,5 +1,5 @@
 // ============================================================
-//  EduTrack NG — Service Worker v3.6 (ENHANCED)
+//  EduTrack NG — Service Worker v3.7 (ENHANCED)
 //  ─────────────────────────────────────────────────────────
 //  IMPROVEMENTS vs v3.1:
 //   ① Better offline fallback for unmemoized pages
@@ -11,7 +11,7 @@
 //   ⑦ Broadcast offline state to clients
 // ============================================================
 
-const SW_VERSION    = 'v3.6';
+const SW_VERSION    = 'v3.7';
 const SHELL_CACHE   = `edutrack-${SW_VERSION}-shell`;
 const PORTAL_CACHE  = `edutrack-${SW_VERSION}-portal`;
 const CDN_CACHE     = `edutrack-${SW_VERSION}-cdn`;
@@ -28,6 +28,7 @@ const APP_SHELL = [
   // ★ config.js MUST be here — contains Supabase URL + anon key
   '/js/config.js',
   '/js/supabase.js',
+  '/js/offline-store.js',
   '/js/pwa-v2.1.js',
   '/js/sync-engine.js',
   '/js/layout.js',

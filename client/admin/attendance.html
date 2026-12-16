@@ -37,21 +37,36 @@
 <script src="../js/config.js"></script>
 <script src="../js/supabase.js"></script>
 <script src="../js/layout.js"></script>
+<script src="../js/offline-store.js"></script>
 <script>
-let currentUser, classes = [], students = [], todayDate, currentTerm, attendanceMap = {}, viewMode = 'take';
+let currentUser, classes = [], students = [], todayDate, currentTerm, attendanceMap = {}, viewMode = 'take', offlineScope;
 
 (async () => {
   currentUser = await initAdminLayout('attendance', 'Attendance');
   if (!currentUser) return;
   const sid = currentUser.school_id;
+  offlineScope = EduOfflineStore.makeScope(currentUser);
   todayDate = new Date().toISOString().slice(0, 10);
 
-  const [{ data: cls }, { data: trm }] = await Promise.all([
-    db.from('classes').select('id,name').eq('school_id', sid).order('name'),
-    db.from('terms').select('*').eq('school_id', sid).eq('is_current', true).maybeSingle(),
-  ]);
-  classes = cls || [];
-  currentTerm = trm;
+  try {
+    const [{ data: cls, error: classError }, { data: trm, error: termError }] = await Promise.all([
+      db.from('classes').select('id,name').eq('school_id', sid).order('name'),
+      db.from('terms').select('*').eq('school_id', sid).eq('is_current', true).maybeSingle(),
+    ]);
+    if (classError) throw classError;
+    if (termError) throw termError;
+    classes = cls || [];
+    currentTerm = trm;
+    await EduOfflineStore.saveSnapshot(offlineScope, 'attendance-meta', { classes, currentTerm });
+  } catch (error) {
+    const cached = await EduOfflineStore.readSnapshot(offlineScope, 'attendance-meta').catch(() => null);
+    if (!cached) {
+      showError('#pageBody', 'Connect while online once to prepare attendance for offline use.');
+      return;
+    }
+    classes = cached.classes || [];
+    currentTerm = cached.currentTerm || null;
+  }
 
   const body = document.getElementById('pageBody');
   body.innerHTML = `
@@ -83,7 +98,9 @@ let currentUser, classes = [], students = [], todayDate, currentTerm, attendance
       </div>
     </div>
   `;
-  loadAttendance();
+  await loadAttendance();
+  const syncResult = await EduOfflineStore.flush(currentUser, db).catch(() => ({ synced: 0 }));
+  if (syncResult.synced) await loadAttendance();
 })();
 
 async function loadAttendance() {
@@ -92,19 +109,48 @@ async function loadAttendance() {
   const classId = document.getElementById('classFilterAtt')?.value || '';
   showLoader('#attContent', 'Loading…');
 
-  // Get enrolled students
-  let q = db.from('enrollments')
-    .select('student_id,class_id,classes(name),students(id,full_name,admission_no)')
-    .eq('school_id', sid);
-  if (currentTerm) q = q.eq('term_id', currentTerm.id);
-  if (classId) q = q.eq('class_id', classId);
-  const { data: enrollments, error } = await q;
-  if (error) { showError('#attContent', error.message); return; }
-
-  // Get existing attendance for the date
-  let aq = db.from('attendance').select('*').eq('school_id', sid).eq('date', date);
-  if (classId) aq = aq.eq('class_id', classId);
-  const { data: existing } = await aq;
+  let enrollments = [], existing = [];
+  const attendanceCacheKey = `attendance:${currentTerm?.id || 'no-term'}:${date}`;
+  try {
+    let q = db.from('enrollments')
+      .select('student_id,class_id,classes(name),students(id,full_name,admission_no)')
+      .eq('school_id', sid);
+    if (currentTerm) q = q.eq('term_id', currentTerm.id);
+    const rosterResult = await q;
+    if (rosterResult.error) throw rosterResult.error;
+    let aq = db.from('attendance').select('*').eq('school_id', sid).eq('date', date);
+    const attendanceResult = await aq;
+    if (attendanceResult.error) throw attendanceResult.error;
+    enrollments = rosterResult.data || [];
+    existing = attendanceResult.data || [];
+    await Promise.all([
+      EduOfflineStore.saveSnapshot(offlineScope, `attendance-roster:${currentTerm?.id || 'no-term'}`, enrollments),
+      EduOfflineStore.saveSnapshot(offlineScope, attendanceCacheKey, existing),
+    ]);
+  } catch (error) {
+    const [cachedRoster, cachedAttendance] = await Promise.all([
+      EduOfflineStore.readSnapshot(offlineScope, `attendance-roster:${currentTerm?.id || 'no-term'}`).catch(() => null),
+      EduOfflineStore.readSnapshot(offlineScope, attendanceCacheKey).catch(() => null),
+    ]);
+    if (!cachedRoster) {
+      showError('#attContent', 'Attendance has not been prepared on this device. Connect online and open this page once.');
+      return;
+    }
+    enrollments = cachedRoster;
+    existing = cachedAttendance || [];
+  }
+  if (classId) enrollments = enrollments.filter(e => e.class_id === classId);
+  if (classId) existing = existing.filter(a => a.class_id === classId);
+  const pendingItems = (await EduOfflineStore.listOutbox(offlineScope).catch(() => []))
+    .filter(item => item.table === 'attendance' && item.status === 'pending');
+  pendingItems.forEach(item => {
+    (item.payload || []).forEach(row => {
+      if (row.date === date && row.school_id === sid && (!classId || row.class_id === classId)) {
+        const index = existing.findIndex(a => a.student_id === row.student_id && a.class_id === row.class_id);
+        if (index < 0) existing.push(row); else existing[index] = { ...existing[index], ...row };
+      }
+    });
+  });
   attendanceMap = {};
   (existing || []).forEach(a => { attendanceMap[`${a.student_id}-${a.class_id}`] = a; });
 
@@ -193,14 +239,35 @@ function markAll(classId, status) {
 async function saveAllAttendance(date) {
   const sid = currentUser.school_id;
   const records = Object.values(attendanceMap).map(a => ({
-    school_id: sid, date, student_id: a.student_id,
-    class_id: a.class_id, status: a.status,
+    school_id: sid, date, term_id: currentTerm?.id || null,
+    student_id: a.student_id, class_id: a.class_id,
+    status: a.status, recorded_by: currentUser.id,
   }));
   if (!records.length) { toast('No attendance data to save.', 'warning'); return; }
-  const { error } = await db.from('attendance').upsert(records, { onConflict: 'school_id,date,student_id,class_id' });
-  if (error) { toast('Error: ' + error.message, 'error'); return; }
-  toast(`Attendance saved for ${records.length} students.`, 'success');
+  try {
+    const queued = await EduOfflineStore.enqueueUpsert(currentUser, 'attendance', records, ['school_id','date','student_id','class_id']);
+    const snapshotKey = `attendance:${currentTerm?.id || 'no-term'}:${date}`;
+    const cached = await EduOfflineStore.readSnapshot(offlineScope, snapshotKey).catch(() => []);
+    const merged = Array.isArray(cached) ? cached.slice() : [];
+    records.forEach(row => {
+      const index = merged.findIndex(item => item.student_id === row.student_id && item.class_id === row.class_id);
+      if (index < 0) merged.push(row); else merged[index] = { ...merged[index], ...row };
+    });
+    await EduOfflineStore.saveSnapshot(offlineScope, snapshotKey, merged);
+    await EduOfflineStore.flush(currentUser, db);
+    const savedItem = (await EduOfflineStore.listOutbox(offlineScope)).find(item => item.id === queued.id);
+    if (savedItem?.status === 'synced') toast(`Attendance saved and synced for ${records.length} students.`, 'success');
+    else toast(`Attendance is saved on this device and waiting to sync${savedItem?.last_error ? `: ${savedItem.last_error}` : ' when online'}.`, 'warning');
+  } catch (error) {
+    toast('Could not save attendance on this device: ' + error.message, 'error');
+  }
 }
+
+window.addEventListener('online', async () => {
+  if (!currentUser || !offlineScope) return;
+  const result = await EduOfflineStore.flush(currentUser, db).catch(error => ({ pending: 1, error }));
+  if (result.pending === 0) loadAttendance();
+});
 
 function switchView(mode, btn) {
   viewMode = mode;

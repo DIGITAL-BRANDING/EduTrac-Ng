@@ -289,6 +289,11 @@ window.clearPortalCacheOnLogout = function () {
       navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_PORTAL_CACHE' });
       console.log('[PWA] Portal cache cleared on logout');
     }
+    // Private read snapshots are not needed after local logout. Keep the
+    // durable outbox untouched so unsynced attendance is not silently lost.
+    if (window.EduOfflineStore?.clearSnapshots) {
+      window.EduOfflineStore.clearSnapshots().catch(err => console.warn('[PWA] Could not clear private offline snapshots:', err));
+    }
     // Reset SyncEngine
     window._eduSyncEngine = null;
     window._syncStatus = {
