@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "include": ["/*"],
+  "exclude": [
+    "/*.html",
+    "/admin/*",
+    "/api/*",
+    "/assets/*",
+    "/icons/*",
+    "/images/*",
+    "/js/*",
+    "/netlify/*",
+    "/portals/*",
+    "/report-card/*",
+    "/saas-console/*",
+    "/screenshots/*",
+    "/scripts/*",
+    "/favicon.ico",
+    "/manifest.json",
+    "/sw.js"
+  ]
+}

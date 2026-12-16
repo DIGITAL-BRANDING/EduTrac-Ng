@@ -19,6 +19,14 @@ frontend calls the Railway API directly using `API_BASE_URL` in
 slash. Add the exact Cloudflare Pages/custom frontend origins to Railway's
 `CLIENT_ORIGIN`; see [`../server/DEPLOYMENT.md`](../server/DEPLOYMENT.md).
 
+School public websites use path-based URLs such as
+`https://edutrac.k-tech.com.ng/al-hujjah`. The Pages Function in `functions/`
+rewrites a valid one-segment school slug to `school.html` and leaves the
+browser-visible URL unchanged. The `_routes.json` file keeps static assets
+outside the Functions runtime. Deploy this through the connected Pages Git
+project (or a Wrangler Pages deployment that includes the `functions/`
+directory); dashboard direct upload does not bundle Pages Functions.
+
 The intended custom frontend domain is `edutrac.k-tech.com.ng`. The frontend
 uses `window.location.origin` for Auth return links, so once Cloudflare Pages
 serves that hostname, password-reset links use it automatically. The Railway

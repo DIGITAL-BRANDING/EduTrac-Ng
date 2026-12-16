@@ -77,8 +77,10 @@ Name:   edutrac
 Target: <your-pages-project>.pages.dev
 ```
 
-Do not change the domain's nameservers just to create this subdomain. After the
-custom domain becomes active, set these Railway variables:
+This is the only frontend DNS hostname required. Individual school websites
+use path URLs on this domain (for example, `/al-hujjah`) and do not need
+per-school DNS records. After the custom domain becomes active, set these
+Railway variables:
 
 ```text
 CLIENT_ORIGIN=https://edutrac.k-tech.com.ng

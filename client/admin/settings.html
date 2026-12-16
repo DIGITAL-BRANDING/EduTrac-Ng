@@ -758,7 +758,7 @@ async function renderLandingPage(){
         <span class="card__title">School Public Website</span>
         <a class="btn btn--secondary btn--sm" target="_blank" rel="noopener" href="../school.html?school_id=${school.id}">Preview website ↗</a>
       </div>
-      <p style="font-size:12px;color:var(--ink-3);word-break:break-all;">School website: <code id="schoolSiteUrl">https://${school.public_slug||'school'}.edutrac.k-tech.com.ng</code> <button class="btn btn--ghost btn--sm" onclick="copySchoolSiteLink()">Copy link</button></p>
+      <p style="font-size:12px;color:var(--ink-3);word-break:break-all;">School website: <code id="schoolSiteUrl">${location.origin}/${school.public_slug||'school'}</code> <button class="btn btn--ghost btn--sm" onclick="copySchoolSiteLink()">Copy link</button></p>
       <p style="font-size:12px;color:var(--ink-3);word-break:break-all;">Temporary preview link: <a target="_blank" rel="noopener" href="../school.html?school_id=${encodeURIComponent(school.id)}">Open on EduTrac NG ↗</a></p>
       <p style="font-size:13px;color:var(--ink-3);line-height:1.6;">Edit the school information shown on its public landing page. Text is escaped before display; HTML and scripts are not accepted.</p>
       <div class="form-grid">

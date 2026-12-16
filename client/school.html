@@ -30,8 +30,9 @@
     (async()=>{
       const params=new URLSearchParams(location.search);
       const schoolId=params.get('school_id');
-      const hostname=location.hostname.toLowerCase();
-      const schoolSlug=params.get('slug')||((hostname.endsWith('.edutrac.k-tech.com.ng')&&hostname!=='edutrac.k-tech.com.ng')?hostname.slice(0,-'.edutrac.k-tech.com.ng'.length):'');
+      const pathParts=location.pathname.split('/').filter(Boolean);
+      const pathSlug=pathParts.length===1&&!pathParts[0].includes('.')?pathParts[0]:'';
+      const schoolSlug=params.get('slug')||pathSlug;
       if(!schoolId&&!schoolSlug){document.getElementById('content').innerHTML='<div class="wrap section"><h1>School website not found</h1><p>Open this page from your school’s official EduTrac NG link.</p></div>';return;}
       const{data,error}=schoolId
         ? await db.rpc('get_public_admission_config',{p_school_id:schoolId})

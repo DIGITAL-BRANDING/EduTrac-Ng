@@ -1,6 +1,6 @@
--- Run after 20261216_school_subdomains_and_landing_templates.sql.
+-- Run after 20261216_school_public_paths_and_landing_templates.sql.
 select id, name, public_slug,
-       'https://' || public_slug || '.edutrac.k-tech.com.ng' as public_url,
+       'https://edutrac.k-tech.com.ng/' || public_slug as public_url,
        landing_template, is_active
 from public.schools
 order by name;

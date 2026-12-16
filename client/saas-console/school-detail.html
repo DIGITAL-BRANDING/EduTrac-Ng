@@ -351,11 +351,10 @@ async function loadSchool() {
       <div class="card" style="max-width:980px;margin-bottom:16px">
         <div class="card__header"><span class="card__title">School website identity and design</span></div>
         <p style="font-size:13px;color:var(--ink-3);line-height:1.6;margin:0 0 18px">The platform owner controls the public address and selects the school's starting layout. The school admin can still edit the page content from their settings.</p>
-        <label for="schoolPublicSlug" style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">School subdomain</label>
+        <label for="schoolPublicSlug" style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">School URL path</label>
         <div style="display:flex;align-items:center;gap:8px;max-width:620px;flex-wrap:wrap">
-          <span style="font-weight:700">https://</span>
-          <input id="schoolPublicSlug" class="form-control" maxlength="48" pattern="[a-z0-9]+" autocapitalize="off" autocomplete="off" spellcheck="false" style="max-width:230px" value="${schoolData.public_slug||''}" oninput="previewSchoolSiteAddress()">
-          <span style="font-weight:700">.edutrac.k-tech.com.ng</span>
+          <span style="font-weight:700">https://edutrac.k-tech.com.ng/</span>
+          <input id="schoolPublicSlug" class="form-control" maxlength="48" pattern="[a-z0-9-]+" placeholder="al-hujjah" autocapitalize="off" autocomplete="off" spellcheck="false" style="max-width:230px" value="${schoolData.public_slug||''}" oninput="previewSchoolSiteAddress()">
         </div>
         <div id="schoolPublicSitePreview" style="font-size:13px;color:var(--ink-3);margin:8px 0 18px;word-break:break-all"></div>
         <h3 style="font-size:14px;margin:20px 0 10px">Choose a layout</h3>
@@ -373,7 +372,7 @@ async function loadSchool() {
           <button class="btn btn--purple" onclick="saveSchoolPublicSite()">Save website setup</button>
           <a id="schoolSitePreviewLink" class="btn btn--secondary" target="_blank" rel="noopener">Preview on current EduTrac domain</a>
         </div>
-        <p style="font-size:12px;color:var(--ink-3);line-height:1.55;margin:14px 0 0">Custom school subdomains require the wildcard DNS and Cloudflare routing setup for <code>*.edutrac.k-tech.com.ng</code>.</p>
+        <p style="font-size:12px;color:var(--ink-3);line-height:1.55;margin:14px 0 0">This path-based website uses the existing EduTrac domain. It does not need a DNS record or a school subdomain.</p>
       </div>
     </div>
 
@@ -416,19 +415,20 @@ function showTab(tab, el) {
 }
 
 function suggestedSchoolSlug(name) {
-  return String(name||'school').toLowerCase().replace(/[^a-z0-9]/g,'')
-    .replace(/(internationalschool|secondaryschool|primaryschool|nurseryschool|schools?|academy|college|institute|university|educationalcentre|educationalcenter)$/,'')
-    .slice(0,48) || 'school';
+  const slug=String(name||'school').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+    .replace(/(-international-school|-secondary-school|-primary-school|-nursery-school|-schools?|-academy|-college|-institute|-university|-educational-centre|-educational-center)$/,'')
+    .slice(0,48).replace(/-$/,'') || 'school';
+  return ['www','api','app','admin','login','portal','saas','support','mail','ftp','edutrac'].includes(slug)?`${slug}-school`:slug;
 }
 
 function previewSchoolSiteAddress() {
   const input=document.getElementById('schoolPublicSlug');
   if(!input)return;
-  const slug=input.value.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,48);
+  const slug=input.value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48).replace(/-$/,'');
   if(input.value!==slug)input.value=slug;
   const selected=document.querySelector('input[name="schoolLandingTemplate"]:checked')?.value||schoolData?.landing_template||'modern';
   const previewSlug=slug||suggestedSchoolSlug(schoolData?.name);
-  const link=`https://${previewSlug}.edutrac.k-tech.com.ng`;
+  const link=`https://edutrac.k-tech.com.ng/${previewSlug}`;
   document.getElementById('schoolPublicSitePreview').innerHTML=`Public URL: <a href="${link}" target="_blank" rel="noopener">${link}</a>`;
   const preview=document.getElementById('schoolSitePreviewLink');
   preview.href=`../school.html?school_id=${encodeURIComponent(schoolData.id)}&template=${encodeURIComponent(selected)}`;
@@ -442,7 +442,8 @@ async function saveSchoolPublicSite() {
   if(!schoolData)return;
   const slug=(document.getElementById('schoolPublicSlug')?.value||'').trim().toLowerCase()||suggestedSchoolSlug(schoolData.name);
   const template=document.querySelector('input[name="schoolLandingTemplate"]:checked')?.value||'modern';
-  if(!/^[a-z0-9]{1,48}$/.test(slug)){toast('Use 1–48 lowercase letters or numbers for the subdomain.','error');return;}
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||slug.length>48){toast('Use 1–48 lowercase letters, numbers, and single hyphens for the URL path.','error');return;}
+  if(['www','api','app','admin','login','portal','saas','support','mail','ftp','edutrac'].includes(slug)){toast('That URL path is reserved by EduTrac. Choose a different one.','error');return;}
   if(!['modern','classic','vibrant'].includes(template)){toast('Choose one of the available website layouts.','error');return;}
   const oldSlug=schoolData.public_slug,oldTemplate=schoolData.landing_template||'modern';
   const {error}=await db.from('schools').update({public_slug:slug,landing_template:template}).eq('id',schoolData.id).select('id').single();

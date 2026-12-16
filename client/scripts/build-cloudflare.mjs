@@ -10,7 +10,7 @@ if (outputDir !== expectedOutputDir || relative(clientRoot, outputDir).split(sep
   throw new Error('Refusing to build outside client/dist.');
 }
 
-const excludedDirectories = new Set(['dist', 'netlify', 'node_modules', 'scripts']);
+const excludedDirectories = new Set(['dist', 'functions', 'netlify', 'node_modules', 'scripts']);
 const shouldCopy = (sourcePath) => {
   const pathFromRoot = relative(clientRoot, sourcePath);
   if (!pathFromRoot) return true;

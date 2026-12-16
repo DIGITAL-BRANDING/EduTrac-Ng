@@ -217,7 +217,7 @@ router.post("/provision-school", async (req, res) => {
       success: true,
       school_id: school.id,
       public_slug: school.public_slug || null,
-      public_url: school.public_slug ? `https://${school.public_slug}.edutrac.k-tech.com.ng` : null,
+      public_url: school.public_slug ? `https://edutrac.k-tech.com.ng/${school.public_slug}` : null,
       auth_user_id: authUserId,
       temp_password: tempPassword,
       login_email: adminEmail,

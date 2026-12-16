@@ -1,4 +1,4 @@
--- School-branded public sites: unique school subdomains and SaaS-selected layouts.
+-- School-branded public sites: unique path slugs and SaaS-selected layouts.
 begin;
 
 alter table public.schools
@@ -13,13 +13,14 @@ set search_path = pg_catalog
 as $function$
 declare v_slug text;
 begin
-  -- “AL-HUJJA INTERNATIONAL SCHOOL” naturally becomes “alhujja”.
-  v_slug := lower(regexp_replace(coalesce(p_name, ''), '[^a-zA-Z0-9]+', '', 'g'));
+  -- “AL-HUJJA INTERNATIONAL SCHOOL” naturally becomes “al-hujja”.
+  v_slug := btrim(lower(regexp_replace(coalesce(p_name, ''), '[^a-zA-Z0-9]+', '-', 'g')), '-');
   v_slug := regexp_replace(v_slug,
-    '(internationalschool|secondaryschool|primaryschool|nurseryschool|schools?|academy|college|institute|university|educationalcentre|educationalcenter)$',
+    '(-international-school|-secondary-school|-primary-school|-nursery-school|-schools?|-academy|-college|-institute|-university|-educational-centre|-educational-center)$',
     '', 'i');
+  v_slug := rtrim(left(v_slug, 48), '-');
   if v_slug = '' then v_slug := 'school'; end if;
-  return left(v_slug, 48);
+  return v_slug;
 end;
 $function$;
 
@@ -32,13 +33,13 @@ begin
   loop
     v_base := public.make_school_public_slug(r.name);
     if v_base in ('www','api','app','admin','login','portal','saas','support','mail','ftp','edutrac') then
-      v_base := v_base || 'school';
+      v_base := v_base || '-school';
     end if;
     v_slug := v_base;
     v_suffix := 1;
     while exists (select 1 from public.schools s where s.public_slug = v_slug and s.id <> r.id) loop
       v_suffix := v_suffix + 1;
-      v_slug := left(v_base, 48 - length(v_suffix::text)) || v_suffix::text;
+      v_slug := rtrim(left(v_base, 47 - length(v_suffix::text)), '-') || '-' || v_suffix::text;
     end loop;
     update public.schools set public_slug = v_slug where id = r.id;
   end loop;
@@ -52,7 +53,7 @@ do $constraints$
 begin
   if not exists (select 1 from pg_constraint where conrelid='public.schools'::regclass and conname='schools_public_slug_format_check') then
     alter table public.schools add constraint schools_public_slug_format_check
-      check (public_slug ~ '^[a-z0-9]{1,48}$'
+      check (public_slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(public_slug) <= 48
         and public_slug not in ('www','api','app','admin','login','portal','saas','support','mail','ftp','edutrac'));
   end if;
   if not exists (select 1 from pg_constraint where conrelid='public.schools'::regclass and conname='schools_landing_template_check') then
@@ -70,17 +71,17 @@ as $function$
 declare v_base text; v_slug text; v_suffix integer := 1;
 begin
   if new.public_slug is not null and btrim(new.public_slug) <> '' then
-    new.public_slug := lower(regexp_replace(btrim(new.public_slug), '[^a-zA-Z0-9]+', '', 'g'));
+    new.public_slug := btrim(lower(regexp_replace(btrim(new.public_slug), '[^a-zA-Z0-9]+', '-', 'g')), '-');
     return new;
   end if;
   v_base := public.make_school_public_slug(new.name);
   if v_base in ('www','api','app','admin','login','portal','saas','support','mail','ftp','edutrac') then
-    v_base := v_base || 'school';
+    v_base := v_base || '-school';
   end if;
   v_slug := v_base;
   while exists (select 1 from public.schools s where s.public_slug = v_slug and s.id is distinct from new.id) loop
     v_suffix := v_suffix + 1;
-    v_slug := left(v_base, 48 - length(v_suffix::text)) || v_suffix::text;
+    v_slug := rtrim(left(v_base, 47 - length(v_suffix::text)), '-') || '-' || v_suffix::text;
   end loop;
   new.public_slug := v_slug;
   return new;
@@ -143,7 +144,7 @@ set search_path = pg_catalog, public
 as $function$
 declare v_school_id uuid;
 begin
-  if p_slug is null or lower(p_slug) !~ '^[a-z0-9]{1,48}$' then
+  if p_slug is null or lower(p_slug) !~ '^[a-z0-9]+(-[a-z0-9]+)*$' or length(p_slug) > 48 then
     return jsonb_build_object('ok',false,'error','School website not found.');
   end if;
   select s.id into v_school_id from public.schools s
