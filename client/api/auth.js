@@ -220,9 +220,12 @@ function redirectByRole(role) {
 
 // ── Logout ─────────────────────────────────────────────────────
 async function logout() {
-  // Log out this browser session even offline; do not revoke other devices.
+  // Start cache cleanup before dropping profile/session context, but never let
+  // IndexedDB or a missing network delay the security-critical local logout.
   try {
-    if (typeof clearPortalCacheOnLogout === 'function') await clearPortalCacheOnLogout();
+    if (typeof clearPortalCacheOnLogout === 'function') {
+      Promise.resolve(clearPortalCacheOnLogout()).catch(e => console.warn('Offline cache cleanup will retry later:', e));
+    }
   } catch (e) {
     console.warn('Could not clear the offline portal cache:', e);
   }
@@ -230,7 +233,7 @@ async function logout() {
     if (typeof db !== 'undefined' && db?.auth?.signOut) {
       await Promise.race([
         db.auth.signOut({ scope: 'local' }),
-        new Promise(resolve => setTimeout(resolve, 800))
+        new Promise(resolve => setTimeout(resolve, 250))
       ]);
     }
   } catch (e) {

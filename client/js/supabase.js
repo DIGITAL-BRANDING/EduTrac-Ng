@@ -134,10 +134,12 @@ async function requireAuth(allowedRoles = []) {
 // Current-browser logout. The server revoke is best-effort; navigation/local
 // sign-out must still work when the network is unavailable.
 async function logout() {
-  // Clear this device's offline portal data before navigating away. This helper
-  // is not loaded on every page, so keep it optional like api/auth.js does.
+  // Run cache cleanup in the background. Clearing the local session must not
+  // depend on IndexedDB or a successful network request.
   try {
-    if (typeof clearPortalCacheOnLogout === 'function') await clearPortalCacheOnLogout();
+    if (typeof clearPortalCacheOnLogout === 'function') {
+      Promise.resolve(clearPortalCacheOnLogout()).catch(error => console.warn('Offline cache cleanup will retry later:', error));
+    }
   } catch (error) {
     console.warn('Could not clear the offline portal cache:', error);
   }
@@ -145,7 +147,7 @@ async function logout() {
     if (db?.auth?.signOut) {
       await Promise.race([
         db.auth.signOut({ scope: 'local' }),
-        new Promise(resolve => setTimeout(resolve, 800))
+        new Promise(resolve => setTimeout(resolve, 250))
       ]);
     }
   } catch (error) {
