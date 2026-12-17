@@ -1,5 +1,5 @@
 // ============================================================
-//  EduTrack NG — Service Worker v4.1 (ENHANCED)
+//  EduTrack NG — Service Worker v4.2 (ENHANCED)
 //  ─────────────────────────────────────────────────────────
 //  IMPROVEMENTS vs v3.1:
 //   ① Better offline fallback for unmemoized pages
@@ -11,7 +11,7 @@
 //   ⑦ Broadcast offline state to clients
 // ============================================================
 
-const SW_VERSION    = 'v4.1';
+const SW_VERSION    = 'v4.2';
 const SHELL_CACHE   = `edutrack-${SW_VERSION}-shell`;
 const PORTAL_CACHE  = `edutrack-${SW_VERSION}-portal`;
 const CDN_CACHE     = `edutrack-${SW_VERSION}-cdn`;

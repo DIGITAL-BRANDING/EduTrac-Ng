@@ -134,6 +134,20 @@
     .demo-modal-close:hover{background:var(--GL);color:var(--G);}
     @media(max-width:960px){.login-shell{display:block;background:var(--S);}.l-pane{display:none;}.r-pane{min-height:100vh;min-height:100dvh;padding:calc(24px + env(safe-area-inset-top, 0px)) 18px;background:linear-gradient(180deg,#f1f7f3,#fff);}.r-inner{max-height:none;padding:24px 20px;border-radius:16px;}.mobile-brand{display:flex;}.demo-float-btn{top:auto;right:calc(18px + env(safe-area-inset-right, 0px));bottom:calc(18px + env(safe-area-inset-bottom, 0px));padding:9px 14px;font-size:12px;}}
     @media(max-width:480px){.demo-grid{grid-template-columns:1fr;}.tab-btn{font-size:11px;}.student-link,.result-link,.application-link{grid-template-columns:1fr;}.student-link a,.result-link a,.application-link a{width:100%;min-height:44px;text-align:center;}.r-pane{padding:calc(18px + env(safe-area-inset-top, 0px)) 12px calc(82px + env(safe-area-inset-bottom, 0px));}.r-inner{padding:22px 16px;}.r-title{font-size:23px;}.form-ctrl{font-size:16px;}}
+    body.school-login-mode .l-pane{background-image:linear-gradient(135deg,rgba(4,35,23,.92),rgba(6,93,55,.80)),url('icons/student_2.jpg');background-position:center;background-size:cover;}
+    body.school-login-mode[data-school-template="classic"] .l-pane{background-image:linear-gradient(135deg,rgba(20,48,68,.94),rgba(37,75,103,.84)),url('icons/student_2.jpg');}
+    body.school-login-mode[data-school-template="vibrant"] .l-pane{background-image:linear-gradient(135deg,rgba(49,28,87,.94),rgba(96,50,166,.84)),url('icons/student_2.jpg');}
+    body.school-login-mode[data-school-template="classic"]{--G:#254b67;--G2:#17364d;--G3:#4d88ad;--GL:#e8f1f6;--GL2:#ccdeea;}
+    body.school-login-mode[data-school-template="vibrant"]{--G:#6032a6;--G2:#452076;--G3:#9467d3;--GL:#f1eafd;--GL2:#dfcff7;}
+    body.school-login-mode .portal-stats{display:none;}
+    body.school-login-mode .portals-list{grid-template-columns:1fr;max-width:580px;}
+    body.school-login-mode .portal-item{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.16);}
+    body.school-login-mode #tabReg,body.school-login-mode .r-footer a[href="saas-console/login.html"]{display:none;}
+    body.school-login-mode .tab-nav{grid-template-columns:1fr 1fr;}
+    body.school-login-mode .demo-float-btn{display:none;}
+    body.school-login-mode .r-pane{background:linear-gradient(180deg,#f4f8f5,#fff);}
+    body.school-login-mode .r-inner{border-top:4px solid #087447;}
+    body.school-login-mode .l-bottom a{display:none;}
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
   <script src="js/config.js"></script>
@@ -438,9 +452,20 @@
       }
 
       const school = data.school;
+      const page = school.landing_page || {};
       const base = `/${school.public_slug || slug}`;
       schoolLoginContext = { id: school.id, slug: school.public_slug || slug, name: school.name };
       try { localStorage.setItem('et_school_login_return_url', `${base}/login`); } catch {}
+      document.body.classList.add('school-login-mode');
+      document.body.dataset.schoolTemplate = ['modern','classic','vibrant'].includes(school.landing_template) ? school.landing_template : 'modern';
+      document.querySelector('meta[name="theme-color"]').content = document.body.dataset.schoolTemplate === 'classic' ? '#254b67' : document.body.dataset.schoolTemplate === 'vibrant' ? '#6032a6' : '#087447';
+      if (page.hero_image_url) {
+        try {
+          const imageUrl = new URL(page.hero_image_url);
+          const overlay = document.body.dataset.schoolTemplate === 'classic' ? 'rgba(20,48,68,.90),rgba(37,75,103,.68)' : document.body.dataset.schoolTemplate === 'vibrant' ? 'rgba(49,28,87,.90),rgba(96,50,166,.68)' : 'rgba(4,35,23,.88),rgba(6,93,55,.68)';
+          if (imageUrl.protocol === 'https:') document.querySelector('.l-pane').style.backgroundImage = `linear-gradient(135deg,${overlay}),url("${imageUrl.href}")`;
+        } catch {}
+      }
       document.title = `${school.name} — Sign In`;
       document.querySelectorAll('.l-brand').forEach(element => { element.innerHTML = `${escapeLoginHtml(school.name)} <em>Portal</em>`; });
       document.querySelectorAll('.l-logo img,.mobile-brand img').forEach(image => {
@@ -448,16 +473,27 @@
         image.alt = `${school.name} logo`;
       });
       document.querySelectorAll('.mobile-brand strong').forEach(element => { element.textContent = `${school.name} Portal`; });
-      document.querySelector('.l-eyebrow').lastChild.textContent = 'School portal sign in';
-      document.querySelector('.l-h').textContent = `Welcome to ${school.name}`;
-      document.querySelector('.l-p').textContent = `Sign in to ${school.name}'s staff and parent portal.`;
-      document.querySelector('#loginPanel .r-title').textContent = `Sign in to ${school.name}`;
-      document.querySelector('#loginPanel .r-sub').textContent = 'Use the account provided by your school.';
+      document.querySelector('.l-eyebrow').lastChild.textContent = page.login_badge || 'School portal';
+      document.querySelector('.l-h').textContent = page.login_heading || `Welcome to ${school.name}`;
+      document.querySelector('.l-p').textContent = page.login_intro || `Sign in to ${school.name}'s school portal for learning, communication, and school services.`;
+      document.querySelector('#loginPanel .r-title').textContent = page.login_form_heading || `Sign in to ${school.name}`;
+      document.querySelector('#loginPanel .r-sub').textContent = page.login_form_intro || 'Use the account provided by your school.';
+      const features = [1,2,3].map(index => page[`login_feature${index}`]).filter(Boolean);
+      if (!features.length) features.push('Secure access for school staff and families', 'School information in one convenient place', 'Support for every learner, every school day');
+      const featureList = document.querySelector('.portals-list');
+      featureList.replaceChildren(...features.map((text, index) => {
+        const item = document.createElement('div'); item.className = 'portal-item';
+        const icon = document.createElement('div'); icon.className = 'pi-ico admin'; icon.textContent = ['✓','✦','⌂'][index % 3];
+        const copy = document.createElement('div'); copy.className = 'pi-text';
+        const label = document.createElement('h4'); label.textContent = text;
+        copy.append(label); item.append(icon, copy); return item;
+      }));
       document.querySelector('.student-link a').href = `${base}/student-login`;
       document.querySelector('.application-link a').href = `${base}/apply`;
       document.querySelector('.result-link a').href = school.results_method === 'account_login' ? `${base}/login` : `${base}/results`;
       document.querySelector('.r-footer a[href="index.html"]').href = base;
       document.querySelector('.r-footer a[href="index.html"]').textContent = `← Back to ${school.name}`;
+      document.querySelector('.l-bottom p').textContent = `© ${school.name} · Powered by EduTrac NG`;
     }
 
     (async () => {
