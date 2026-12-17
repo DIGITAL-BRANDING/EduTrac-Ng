@@ -15,6 +15,8 @@
 // ============================================================
 
 const PROFILE_CACHE_KEY = 'et_user_profile';
+const PROFILE_CACHE_TIME_KEY = 'et_user_profile_verified_at';
+const PROFILE_CACHE_MAX_AGE_MS = 72 * 60 * 60 * 1000;
 
 // Map each role to its portal folder
 const ROLE_PORTALS = {
@@ -45,24 +47,49 @@ const PORTAL_ALLOWED_ROLES = {
 
 // ── Profile cache helpers ──────────────────────────────────────
 function _saveProfileCache(user) {
-  try { localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(user)); } catch {}
+  try {
+    localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(user));
+    localStorage.setItem(PROFILE_CACHE_TIME_KEY, String(Date.now()));
+  } catch {}
 }
 
 function _loadProfileCache() {
   try {
+    const verifiedAt = Number(localStorage.getItem(PROFILE_CACHE_TIME_KEY));
+    if (!Number.isFinite(verifiedAt) || verifiedAt <= 0 || Date.now() - verifiedAt > PROFILE_CACHE_MAX_AGE_MS || verifiedAt > Date.now() + 5 * 60 * 1000) {
+      _clearProfileCache();
+      return null;
+    }
     const raw = localStorage.getItem(PROFILE_CACHE_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch { return null; }
 }
 
 function _clearProfileCache() {
-  try { localStorage.removeItem(PROFILE_CACHE_KEY); } catch {}
+  try {
+    localStorage.removeItem(PROFILE_CACHE_KEY);
+    localStorage.removeItem(PROFILE_CACHE_TIME_KEY);
+  } catch {}
 }
 
 // ── Main Auth Guard ────────────────────────────────────────────
 // Call at top of every portal page. Returns user or null.
 // Pass explicit allowedRoles to override folder-based check.
 async function authGuard(allowedRoles = null) {
+  const offlineSession = window.EduOfflineAuth?.getSession?.();
+  if (offlineSession) {
+    const user = offlineSession.user;
+    const route = window.location.pathname;
+    const localRouteAllowed = (user.role === 'admin' && route === '/admin/timetable.html') ||
+      (user.role === 'teacher' && route === '/portals/staff/timetable.html');
+    if (!localRouteAllowed || (allowedRoles?.length && !allowedRoles.includes(user.role))) {
+      const destination = user.role === 'teacher' ? '/portals/staff/timetable.html' : '/admin/timetable.html';
+      window.location.replace(destination);
+      return null;
+    }
+    return user;
+  }
+
   // ── 1. Check Supabase session (works offline — stored in localStorage)
   let session = null;
   try {
@@ -159,13 +186,12 @@ async function redirectIfLoggedIn() {
   if (navigator.onLine) {
     try {
       const { data } = await db.from('users')
-        .select('role,is_active')
+        .select('*, schools(*)')
         .eq('id', session.user.id)
         .single();
       if (data) {
         user = data;
-        // Cache the user for offline access
-        try { localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data)); } catch {}
+        _saveProfileCache(data);
       }
     } catch (err) {
       // Network fetch failed — fall through to cache
@@ -176,9 +202,7 @@ async function redirectIfLoggedIn() {
   // Offline OR network fetch failed: use cache
   if (!user) {
     const cached = _loadProfileCache();
-    if (cached && cached.id === session.user.id) {
-      user = { role: cached.role, is_active: cached.is_active };
-    }
+    if (cached && cached.id === session.user.id) user = cached;
   }
 
   // Only redirect if we have an active user
@@ -198,7 +222,7 @@ function redirectByRole(role) {
 async function logout() {
   // Log out this browser session even offline; do not revoke other devices.
   try {
-    if (typeof clearPortalCacheOnLogout === 'function') clearPortalCacheOnLogout();
+    if (typeof clearPortalCacheOnLogout === 'function') await clearPortalCacheOnLogout();
   } catch (e) {
     console.warn('Could not clear the offline portal cache:', e);
   }

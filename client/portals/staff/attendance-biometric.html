@@ -58,6 +58,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
 <script src="../../js/config.js"></script>
+<script src="../../js/offline-store.js"></script>
 <script src="../../api/database.js"></script>
 <script src="../../api/auth.js"></script>
 <script src="../../assets/js/sidebar.js"></script>
@@ -70,6 +71,23 @@ let pendingOffline={}, isOnline=navigator.onLine;
 const today=new Date().toISOString().split('T')[0];
 const deviceId=localStorage.getItem('et_device_id')||crypto.randomUUID();
 localStorage.setItem('et_device_id',deviceId);
+function biometricCacheKey(name){return user?.school_id&&user?.id?`et_offline_biometric_data_v1_${user.school_id}_${user.id}_${name}`:null;}
+async function readBiometricCache(name){
+  try{
+    const scope=EduOfflineStore.makeScope(user),snapshot=await EduOfflineStore.readSnapshotInfo(scope,`biometric-data-${name}`);
+    if(snapshot){const savedAt=Date.parse(snapshot.saved_at||'');if(!Number.isFinite(savedAt)||Date.now()-savedAt>14*24*60*60*1000||savedAt>Date.now()+5*60*1000)return null;return snapshot.value??null;}
+    const key=biometricCacheKey(name);if(!key)return null;
+    const legacy=JSON.parse(localStorage.getItem(key)||'null');
+    if(legacy?.user_id!==user.id||legacy?.school_id!==user.school_id||!Number.isFinite(legacy.saved_at)||Date.now()-legacy.saved_at>14*24*60*60*1000||legacy.saved_at>Date.now()+5*60*1000)return null;
+    await EduOfflineStore.saveSnapshot(scope,`biometric-data-${name}`,legacy.value);
+    localStorage.removeItem(key);
+    return legacy.value??null;
+  }catch{return null;}
+}
+async function saveBiometricCache(name,value){
+  try{await EduOfflineStore.saveSnapshot(EduOfflineStore.makeScope(user),`biometric-data-${name}`,value);}
+  catch(error){console.warn('[Offline] Could not cache biometric attendance data:',error);}
+}
 
 window.addEventListener('online',()=>{isOnline=true;updateOfflineBanner();syncOffline();});
 window.addEventListener('offline',()=>{isOnline=false;updateOfflineBanner();});
@@ -87,7 +105,7 @@ function updateOfflineBanner(){document.getElementById('offlineBanner')?.classLi
   const ctx=await loadSchoolContext(user.school_id);
   term=ctx.term; classes=ctx.classes;
 
-  loadOfflinePending();
+  await loadOfflinePending();
   updateOfflineBanner();
   renderPage();
 })();
@@ -203,18 +221,34 @@ async function onClassChange(classId){
 async function loadStudents(classId){
   if(!term) return;
   showLoader('#studentList','Loading students…');
-  students = await getEnrolledStudents(classId, term.id, user.school_id);
+  const rosterName=`roster_${term.id}_${classId}`;
+  try{
+    const{data:enrollments,error}=await db.from('enrollments')
+      .select('student_id,students(id,full_name,admission_no,gender,is_active)')
+      .eq('class_id',classId).eq('term_id',term.id).eq('school_id',user.school_id);
+    if(error)throw error;
+    students=(enrollments||[]).map(row=>row.students).filter(Boolean);
+    await saveBiometricCache(rosterName,students);
+  }catch{students=await readBiometricCache(rosterName)||[];}
   if(!students.length){showEmpty('#studentList','No students enrolled in this class.','🎓');return;}
 
   // Load today's existing attendance
-  const {data:existing} = await db.from('attendance')
-    .select('student_id,status,method')
-    .eq('class_id',classId).eq('date',today).eq('school_id',user.school_id);
+  const attendanceName=`attendance_${term.id}_${classId}_${today}`;
+  let existing=[];
+  try{
+    const{data,error}=await db.from('attendance').select('student_id,status,method')
+      .eq('class_id',classId).eq('date',today).eq('school_id',user.school_id);
+    if(error)throw error;
+    existing=data||[];
+    await saveBiometricCache(attendanceName,existing);
+  }catch{existing=await readBiometricCache(attendanceName)||[];}
   todayAttendance={};
-  (existing||[]).forEach(r=>{todayAttendance[r.student_id]={status:r.status,method:r.method||'manual'};});
+  existing.forEach(r=>{todayAttendance[r.student_id]={status:r.status,method:r.method||'manual'};});
 
   // Merge offline pending
-  Object.assign(todayAttendance, pendingOffline[classId]||{});
+  const pendingKey=attendancePendingKey(classId,term.id,today);
+  const pendingBatch=pendingOffline[pendingKey]||{};
+  Object.assign(todayAttendance,Object.fromEntries(Object.entries(pendingBatch).map(([studentId,row])=>[studentId,{status:row.status,method:row.method||'manual'}])));
 
   renderStudentList();
   const saveBar=document.getElementById('saveBar');
@@ -321,45 +355,72 @@ async function saveAttendance(){
   if(isOnline){
     const {error} = await db.from('attendance').upsert(rows,{onConflict:'student_id,class_id,date,school_id',ignoreDuplicates:false});
     if(error){
-      saveOffline(rows);
+      await saveOffline(rows);
       toast('⚡ Saved offline — will sync on reconnect.','info');
     } else {
-      delete pendingOffline[selectedClassId];
-      saveOfflineCacheToStorage();
+      delete pendingOffline[attendancePendingKey(selectedClassId,term.id,today)];
+      await saveOfflineCacheToStorage();
       toast('✅ Attendance saved for '+rows.length+' students!','success');
     }
   } else {
-    saveOffline(rows);
+    await saveOffline(rows);
     toast('📴 Saved offline — will sync when connected.','info');
   }
 }
 
-function saveOffline(rows){
-  if(!pendingOffline[selectedClassId]) pendingOffline[selectedClassId]={};
-  rows.forEach(r=>{pendingOffline[selectedClassId][r.student_id]={status:r.status,method:r.method};});
-  saveOfflineCacheToStorage();
+async function saveOffline(rows){
+  const batchKey=attendancePendingKey(selectedClassId,term?.id,today);
+  if(!pendingOffline[batchKey]) pendingOffline[batchKey]={};
+  rows.forEach(r=>{pendingOffline[batchKey][r.student_id]={...r,captured_offline:true};});
+  await saveOfflineCacheToStorage();
   document.getElementById('syncBtn').style.display='inline-flex';
   document.getElementById('syncStatus').textContent='Offline pending';
 }
-function saveOfflineCacheToStorage(){try{localStorage.setItem('et_offline_att_v2',JSON.stringify(pendingOffline));}catch{}}
-function loadOfflinePending(){try{const c=localStorage.getItem('et_offline_att_v2');if(c)pendingOffline=JSON.parse(c);const count=Object.keys(pendingOffline).length;if(count>0){document.getElementById('syncBtn').style.display='inline-flex';document.getElementById('syncStatus').textContent=count+' class(es) pending';}}catch{}}
+async function saveOfflineCacheToStorage(){
+  if(!user?.school_id||!user?.id)return;
+  try{await EduOfflineStore.saveSnapshot(EduOfflineStore.makeScope(user),'biometric-attendance-pending',pendingOffline);}catch{}
+}
+async function loadOfflinePending(){
+  try{
+    if(!user?.school_id||!user?.id)return;
+    const scope=EduOfflineStore.makeScope(user);
+    let pending=await EduOfflineStore.readSnapshot(scope,'biometric-attendance-pending');
+    if(!pending){
+      const legacyKey=`et_offline_att_v3_${user.school_id}_${user.id}`;
+      const record=JSON.parse(localStorage.getItem(legacyKey)||'null');
+      if(record?.user_id===user.id&&record?.school_id===user.school_id&&record.pending&&typeof record.pending==='object'){
+        pending=record.pending;
+        await EduOfflineStore.saveSnapshot(scope,'biometric-attendance-pending',pending);
+        localStorage.removeItem(legacyKey);
+      }
+    }
+    if(!pending||typeof pending!=='object')return;
+    pendingOffline=pending;
+    const count=Object.keys(pendingOffline).length;
+    if(count>0){document.getElementById('syncBtn').style.display='inline-flex';document.getElementById('syncStatus').textContent=count+' attendance batch(es) pending';}
+  }catch{}
+}
 
 async function syncOffline(){
   if(!isOnline){toast('Still offline.','error');return;}
-  let synced=0;
-  for(const[classId,records] of Object.entries(pendingOffline)){
-    const rows=Object.entries(records).map(([sid,rec])=>({
-      school_id:user.school_id,student_id:sid,class_id:classId,
-      term_id:term?.id,date:today,status:rec.status,method:rec.method||'manual',
-      device_id:deviceId,recorded_by:user.id,captured_offline:true,
-    }));
-    const{error}=await db.from('attendance').upsert(rows,{onConflict:'student_id,class_id,date,school_id',ignoreDuplicates:false});
-    if(!error){delete pendingOffline[classId];synced+=rows.length;}
+  let synced=0,failed=0;
+  for(const[batchKey,records] of Object.entries(pendingOffline)){
+    const rows=Object.values(records).filter(row=>row&&row.school_id===user.school_id&&row.recorded_by===user.id);
+    if(!rows.length)continue;
+    try{
+      const{error}=await db.from('attendance').upsert(rows,{onConflict:'student_id,class_id,date,school_id',ignoreDuplicates:false});
+      if(error)throw error;
+      delete pendingOffline[batchKey];synced+=rows.length;
+    }catch(error){failed++;console.warn('[Offline] Attendance batch sync failed:',error?.message);}
   }
-  saveOfflineCacheToStorage();
+  await saveOfflineCacheToStorage();
   if(!Object.keys(pendingOffline).length){document.getElementById('syncBtn').style.display='none';document.getElementById('syncStatus').textContent='';}
-  toast('✅ Synced '+synced+' records!','success');
+  else document.getElementById('syncStatus').textContent=failed?`${failed} batch(es) still pending`:`${Object.keys(pendingOffline).length} batch(es) still pending`;
+  if(failed)toast(`${synced} records synced; ${failed} batch(es) remain pending. Retry after checking access or connection.`,'warning');
+  else toast('✅ Synced '+synced+' records!','success');
 }
+
+function attendancePendingKey(classId,termId,date){return `${termId||'no-term'}|${classId}|${date}`;}
 
 // ── Face recognition ─────────────────────────────────────
 async function startCamera(){

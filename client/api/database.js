@@ -124,7 +124,10 @@ async function getCurrentUser() {
         .single();
       if (data) {
         // Keep et_user_profile cache in sync so authGuard and getCurrentUser agree
-        try { localStorage.setItem('et_user_profile', JSON.stringify(data)); } catch {}
+        try {
+          localStorage.setItem('et_user_profile', JSON.stringify(data));
+          localStorage.setItem('et_user_profile_verified_at', String(Date.now()));
+        } catch {}
         return data;
       }
     } catch {
@@ -134,6 +137,13 @@ async function getCurrentUser() {
 
   // Offline (or network failed): return cached profile
   try {
+    const verifiedAt = Number(localStorage.getItem('et_user_profile_verified_at'));
+    const maxAge = 72 * 60 * 60 * 1000;
+    if (!Number.isFinite(verifiedAt) || verifiedAt <= 0 || Date.now() - verifiedAt > maxAge || verifiedAt > Date.now() + 5 * 60 * 1000) {
+      localStorage.removeItem('et_user_profile');
+      localStorage.removeItem('et_user_profile_verified_at');
+      return null;
+    }
     const raw = localStorage.getItem('et_user_profile');
     if (raw) {
       const cached = JSON.parse(raw);

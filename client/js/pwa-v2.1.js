@@ -283,16 +283,56 @@ async function checkNetworkConnectivity() {
 }
 
 // ── Logout helper — clears portal cache in SW ─────────────────
-window.clearPortalCacheOnLogout = function () {
+function ensureOfflineStoreLoaded() {
+  if (window.EduOfflineStore) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = '/js/offline-store.js';
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('Could not load secure offline storage.'));
+    document.head.appendChild(script);
+  });
+}
+
+window.clearPortalCacheOnLogout = async function () {
   try {
+    if (!window.EduOfflineStore) await ensureOfflineStoreLoaded();
     if (navigator.serviceWorker?.controller) {
       navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_PORTAL_CACHE' });
       console.log('[PWA] Portal cache cleared on logout');
     }
-    // Private read snapshots are not needed after local logout. Keep the
-    // durable outbox untouched so unsynced attendance is not silently lost.
+    // Migrate the previous plaintext pending queues before clearing legacy
+    // browser caches. Pending changes remain encrypted and recoverable.
+    if (window.EduOfflineStore?.migrateLegacyPendingQueues) {
+      await window.EduOfflineStore.migrateLegacyPendingQueues();
+    }
+
+    // Keep only the narrow, TTL-limited timetable snapshots needed by an
+    // explicitly enrolled trusted device. Other private snapshots are removed.
     if (window.EduOfflineStore?.clearSnapshots) {
-      window.EduOfflineStore.clearSnapshots().catch(err => console.warn('[PWA] Could not clear private offline snapshots:', err));
+      let credential = window.EduOfflineAuth?.getCredentialInfo?.();
+      if (!credential) {
+        try {
+          const stored = JSON.parse(localStorage.getItem('et_offline_auth_v1') || 'null');
+          if (stored?.user_id && stored?.school_id && Date.parse(stored.expires_at) > Date.now() && Date.parse(stored.created_at) <= Date.now() + 5 * 60 * 1000) {
+            credential = { user_id: stored.user_id, school_id: stored.school_id };
+          }
+        } catch {}
+      }
+      const preserveScope = credential ? `${credential.school_id}:${credential.user_id}` : null;
+      await window.EduOfflineStore.clearSnapshots({ preserveScope });
+    }
+    // Clear plaintext legacy read caches; pending queues are migrated above.
+    try {
+      const privatePrefixes = ['et_offline_score_data_v1_', 'et_offline_biometric_data_v1_'];
+      const remove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && privatePrefixes.some(prefix => key.startsWith(prefix))) remove.push(key);
+      }
+      remove.forEach(key => localStorage.removeItem(key));
+    } catch (err) {
+      console.warn('[PWA] Could not clear cached score-entry records:', err);
     }
     // Reset SyncEngine
     window._eduSyncEngine = null;

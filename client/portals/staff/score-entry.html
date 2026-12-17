@@ -217,6 +217,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="../../js/config.js"></script>
+<script src="../../js/offline-store.js"></script>
 <script src="../../api/database.js"></script>
 <script src="../../api/auth.js"></script>
 <script src="../../api/calculations.js"></script>
@@ -242,6 +243,29 @@ let students         = [];
 let scores           = {};           // { studentId: score }
 let pendingSync      = {};           // { key: { studentId: score } }
 let isOnline         = navigator.onLine;
+
+function scoreOfflineScope(){return user?.school_id&&user?.id?`${user.school_id}_${user.id}`:null;}
+function scoreOfflineKey(name){const scope=scoreOfflineScope();return scope?`et_offline_score_data_v1_${scope}_${name}`:null;}
+async function readScoreOfflineData(name){
+  try{
+    const scope=EduOfflineStore.makeScope(user);
+    const snapshot=await EduOfflineStore.readSnapshotInfo(scope,`score-data-${name}`);
+    if(snapshot){const savedAt=Date.parse(snapshot.saved_at||'');if(!Number.isFinite(savedAt)||Date.now()-savedAt>14*24*60*60*1000||savedAt>Date.now()+5*60*1000)return null;return snapshot.value??null;}
+    // Migrate data from the previous plaintext cache format on first read.
+    const legacyKey=scoreOfflineKey(name);if(!legacyKey)return null;
+    const item=JSON.parse(localStorage.getItem(legacyKey)||'null');
+    if(item?.school_id!==user.school_id||item?.user_id!==user.id||!Number.isFinite(item.saved_at)||Date.now()-item.saved_at>14*24*60*60*1000||item.saved_at>Date.now()+5*60*1000)return null;
+    await EduOfflineStore.saveSnapshot(scope,`score-data-${name}`,item.value);
+    localStorage.removeItem(legacyKey);
+    return item.value??null;
+  }catch{return null;}
+}
+async function saveScoreOfflineData(name,value){
+  try{
+    const scope=EduOfflineStore.makeScope(user);
+    await EduOfflineStore.saveSnapshot(scope,`score-data-${name}`,value);
+  }catch(error){console.warn('[Offline] Could not cache score-entry data:',error);}
+}
 
 // School sections — maps level keyword to display name + icon
 const SECTIONS = [
@@ -286,30 +310,47 @@ function updateOfflineBanner() {
   grading = ctx.grading;
 
   // Load ALL terms so teacher can switch
-  const { data: termsData } = await db.from('terms')
-    .select('id,name,is_current').eq('school_id', user.school_id)
-    .order('created_at', { ascending: false });
-  allTerms = termsData || [];
+  try {
+    const { data: termsData, error } = await db.from('terms')
+      .select('id,name,is_current').eq('school_id', user.school_id)
+      .order('created_at', { ascending: false });
+    if(error)throw error;
+    allTerms=termsData||[];
+    await saveScoreOfflineData('terms',allTerms);
+  } catch { allTerms=await readScoreOfflineData('terms')||ctx.terms||[]; }
 
   // Load exams for current term
   if (term) {
-    const { data: exm } = await db.from('exams')
-      .select('*').eq('school_id', user.school_id)
-      .eq('term_id', term.id).order('name');
-    exams = exm || [];
+    try {
+      const { data: exm,error } = await db.from('exams')
+        .select('*').eq('school_id', user.school_id)
+        .eq('term_id', term.id).order('name');
+      if(error)throw error;
+      exams=exm||[];
+      await saveScoreOfflineData(`exams_${term.id}`,exams);
+    } catch { exams=await readScoreOfflineData(`exams_${term.id}`)||[]; }
   }
 
   // Load all class_subjects assigned to this teacher
-  const { data: assignments } = await db.from('class_subjects')
-    .select('class_id, subject_id, term_id, classes(id,name,level,combination_id), subjects(id,name,code)')
-    .eq('teacher_id', user.id)
-    .eq('school_id', user.school_id);
+  let assignments;
+  try {
+    const result=await db.from('class_subjects')
+      .select('class_id, subject_id, term_id, classes(id,name,level,combination_id), subjects(id,name,code)')
+      .eq('teacher_id', user.id).eq('school_id', user.school_id);
+    if(result.error)throw result.error;
+    assignments=result.data||[];
+    await saveScoreOfflineData('assignments',assignments);
+  } catch { assignments=await readScoreOfflineData('assignments')||[]; }
 
   // Also load classes where this teacher is the form teacher
-  const { data: formClasses } = await db.from('classes')
-    .select('id,name,level,combination_id')
-    .eq('teacher_id', user.id)
-    .eq('school_id', user.school_id);
+  let formClasses;
+  try {
+    const result=await db.from('classes').select('id,name,level,combination_id')
+      .eq('teacher_id',user.id).eq('school_id',user.school_id);
+    if(result.error)throw result.error;
+    formClasses=result.data||[];
+    await saveScoreOfflineData('form_classes',formClasses);
+  } catch { formClasses=await readScoreOfflineData('form_classes')||[]; }
 
   // Merge
   const classMap = {};
@@ -326,24 +367,22 @@ function updateOfflineBanner() {
 
   // If admin, load ALL classes with their subjects
   if (user.role === 'admin' || user.role === 'exam_officer') {
-    const { data: allClasses } = await db.from('classes')
-      .select('id,name,level,combination_id')
-      .eq('school_id', user.school_id).order('name');
-    // Only filter by term if one is active; otherwise load all term's subjects
-    let allCSQuery = db.from('class_subjects')
-      .select('class_id,subject_id,subjects(id,name,code)')
-      .eq('school_id', user.school_id);
-    if (term?.id) allCSQuery = allCSQuery.eq('term_id', term.id);
-    const { data: allCS } = await allCSQuery;
-    const csMap = {};
-    (allCS || []).forEach(cs => {
-      if (!csMap[cs.class_id]) csMap[cs.class_id] = [];
-      if (cs.subjects) csMap[cs.class_id].push(cs.subjects);
-    });
-    allMyAssignments = (allClasses || []).map(c => ({ ...c, subjects: csMap[c.id] || [] }));
+    try {
+      const { data: allClasses,error:classError } = await db.from('classes').select('id,name,level,combination_id')
+        .eq('school_id', user.school_id).order('name');
+      if(classError)throw classError;
+      let allCSQuery = db.from('class_subjects').select('class_id,subject_id,subjects(id,name,code)').eq('school_id', user.school_id);
+      if (term?.id) allCSQuery = allCSQuery.eq('term_id', term.id);
+      const { data: allCS,error:assignmentError } = await allCSQuery;
+      if(assignmentError)throw assignmentError;
+      const csMap = {};
+      (allCS || []).forEach(cs => { if (!csMap[cs.class_id]) csMap[cs.class_id] = []; if (cs.subjects) csMap[cs.class_id].push(cs.subjects); });
+      allMyAssignments = (allClasses || []).map(c => ({ ...c, subjects: csMap[c.id] || [] }));
+      await saveScoreOfflineData('all_classes_assignments',allMyAssignments);
+    } catch { allMyAssignments=await readScoreOfflineData('all_classes_assignments')||allMyAssignments; }
   }
 
-  loadOfflineScores();
+  await loadOfflineScores();
   updateOfflineBanner();
   renderPage();
 })();
@@ -365,39 +404,44 @@ async function switchTerm(termId) {
   scores            = {};
 
   // Reload exams for the newly selected term
-  const { data: exm } = await db.from('exams')
-    .select('*').eq('school_id', user.school_id)
-    .eq('term_id', term.id).order('name');
-  exams = exm || [];
+  try {
+    const { data: exm,error } = await db.from('exams').select('*')
+      .eq('school_id',user.school_id).eq('term_id',term.id).order('name');
+    if(error)throw error;
+    exams=exm||[];
+    await saveScoreOfflineData(`exams_${term.id}`,exams);
+  } catch { exams=await readScoreOfflineData(`exams_${term.id}`)||[]; }
 
   // Reload class_subjects for the new term (admin/exam_officer)
   if (user.role === 'admin' || user.role === 'exam_officer') {
-    const { data: allClasses } = await db.from('classes')
-      .select('id,name,level,combination_id')
-      .eq('school_id', user.school_id).order('name');
-    const { data: allCS } = await db.from('class_subjects')
-      .select('class_id,subject_id,subjects(id,name,code)')
-      .eq('school_id', user.school_id)
-      .eq('term_id', term.id); // switchTerm always has a valid term
-    const csMap = {};
-    (allCS || []).forEach(cs => {
-      if (!csMap[cs.class_id]) csMap[cs.class_id] = [];
-      if (cs.subjects) csMap[cs.class_id].push(cs.subjects);
-    });
-    allMyAssignments = (allClasses || []).map(c => ({ ...c, subjects: csMap[c.id] || [] }));
+    try {
+      const { data: allClasses,error:classError } = await db.from('classes')
+        .select('id,name,level,combination_id').eq('school_id', user.school_id).order('name');
+      if(classError)throw classError;
+      const { data: allCS,error:assignmentError } = await db.from('class_subjects')
+        .select('class_id,subject_id,subjects(id,name,code)').eq('school_id', user.school_id).eq('term_id', term.id);
+      if(assignmentError)throw assignmentError;
+      const csMap = {};
+      (allCS || []).forEach(cs => { if (!csMap[cs.class_id]) csMap[cs.class_id] = []; if (cs.subjects) csMap[cs.class_id].push(cs.subjects); });
+      allMyAssignments = (allClasses || []).map(c => ({ ...c, subjects: csMap[c.id] || [] }));
+      await saveScoreOfflineData(`all_classes_assignments_${term.id}`,allMyAssignments);
+    } catch { allMyAssignments=await readScoreOfflineData(`all_classes_assignments_${term.id}`)||[]; }
   } else {
     // Reload teacher assignments for new term
-    const { data: assignments } = await db.from('class_subjects')
-      .select('class_id, subject_id, term_id, classes(id,name,level,combination_id), subjects(id,name,code)')
-      .eq('teacher_id', user.id).eq('school_id', user.school_id)
-      .eq('term_id', term.id);
-    const classMap = {};
-    (assignments || []).forEach(a => {
-      if (!a.classes) return;
-      if (!classMap[a.class_id]) classMap[a.class_id] = { ...a.classes, subjects: [] };
-      if (a.subjects) classMap[a.class_id].subjects.push(a.subjects);
-    });
-    allMyAssignments = Object.values(classMap);
+    try {
+      const { data: assignments,error } = await db.from('class_subjects')
+        .select('class_id, subject_id, term_id, classes(id,name,level,combination_id), subjects(id,name,code)')
+        .eq('teacher_id', user.id).eq('school_id', user.school_id).eq('term_id', term.id);
+      if(error)throw error;
+      const classMap = {};
+      (assignments || []).forEach(a => {
+        if (!a.classes) return;
+        if (!classMap[a.class_id]) classMap[a.class_id] = { ...a.classes, subjects: [] };
+        if (a.subjects) classMap[a.class_id].subjects.push(a.subjects);
+      });
+      allMyAssignments = Object.values(classMap);
+      await saveScoreOfflineData(`teacher_assignments_${term.id}`,allMyAssignments);
+    } catch { allMyAssignments=await readScoreOfflineData(`teacher_assignments_${term.id}`)||[]; }
   }
 
   renderPage();
@@ -631,7 +675,15 @@ async function loadScores() {
   showLoader(container, 'Loading students…');
 
   // Enrolled students in this class + term
-  students = await getEnrolledStudents(selectedClassId, term.id, user.school_id);
+  const rosterCacheName=`roster_${term.id}_${selectedClassId}`;
+  try {
+    const { data: enrolled,error }=await db.from('enrollments')
+      .select('student_id,students(id,full_name,admission_no,gender,combination_id,is_active)')
+      .eq('class_id',selectedClassId).eq('term_id',term.id).eq('school_id',user.school_id);
+    if(error)throw error;
+    students=(enrolled||[]).map(row=>row.students).filter(Boolean);
+    await saveScoreOfflineData(rosterCacheName,students);
+  } catch { students=await readScoreOfflineData(rosterCacheName)||[]; }
   if (!students.length) {
     showEmpty(container, 'No students are enrolled in this class for the current term.', '🎓');
     return;
@@ -639,14 +691,21 @@ async function loadScores() {
 
   // Existing scores from DB
   scores = {};
+  const existingCacheName=`results_${term.id}_${selectedClassId}_${selectedSubjectId}_${selectedExamId}`;
   if (isOnline) {
-    const { data: existing } = await db.from('results')
+    try {
+      const { data: existing,error } = await db.from('results')
       .select('student_id,score')
       .eq('school_id', user.school_id)
       .eq('subject_id', selectedSubjectId)
       .eq('exam_id', selectedExamId)
       .eq('term_id', term.id);
-    (existing || []).forEach(r => { scores[r.student_id] = r.score; });
+      if(error)throw error;
+      (existing||[]).forEach(r => { scores[r.student_id] = r.score; });
+      await saveScoreOfflineData(existingCacheName,scores);
+    } catch { scores=await readScoreOfflineData(existingCacheName)||{}; }
+  } else {
+    scores=await readScoreOfflineData(existingCacheName)||{};
   }
 
   // Merge offline pending
@@ -862,12 +921,12 @@ async function saveAllScores() {
       ignoreDuplicates: false
     });
     if (error) {
-      saveOfflineScores(rows);
+      await saveOfflineScores(rows);
       toast('⚠️️ DB error — saved offline. Error: ' + error.message, 'error');
     } else {
       const key = `${selectedClassId}|${selectedSubjectId}|${selectedExamId}`;
       delete pendingSync[key];
-      saveOfflineCacheToStorage();
+      await saveOfflineCacheToStorage();
       toast(`✅ ${rows.length} scores saved successfully!`, 'success');
       document.querySelectorAll('.unsaved-dot').forEach(d => d.remove());
       document.querySelectorAll('.offline-pending').forEach(el => el.classList.remove('offline-pending'));
@@ -904,7 +963,7 @@ async function saveAllScores() {
       } catch (e) { console.warn('Score notification skipped:', e); }
     }
   } else {
-    saveOfflineScores(rows);
+    await saveOfflineScores(rows);
     isOnline = false;
     updateOfflineBanner();
     toast(`📴 ${rows.length} scores saved offline — will sync on reconnect.`, 'info');
@@ -912,23 +971,41 @@ async function saveAllScores() {
 }
 
 // ── Offline helpers ────────────────────────────────────────────
-function saveOfflineScores(rows) {
+async function saveOfflineScores(rows) {
   const key = `${selectedClassId}|${selectedSubjectId}|${selectedExamId}`;
   if (!pendingSync[key]) pendingSync[key] = {};
   rows.forEach(r => { pendingSync[key][r.student_id] = r.score; });
-  saveOfflineCacheToStorage();
+  await saveOfflineCacheToStorage();
   const btn = document.getElementById('syncBtn');
   if (btn) btn.style.display = 'inline-flex';
 }
 
-function saveOfflineCacheToStorage() {
-  try { localStorage.setItem('et_offline_scores_v2', JSON.stringify(pendingSync)); } catch {}
+async function saveOfflineCacheToStorage() {
+  if (!user?.id || !user?.school_id) return;
+  try {
+    await EduOfflineStore.saveSnapshot(EduOfflineStore.makeScope(user), 'score-pending-sync', pendingSync);
+  } catch {}
 }
 
-function loadOfflineScores() {
+async function loadOfflineScores() {
   try {
-    const cached = localStorage.getItem('et_offline_scores_v2');
-    if (cached) pendingSync = JSON.parse(cached);
+    if (!user?.id || !user?.school_id) return;
+    const scope = EduOfflineStore.makeScope(user);
+    const snapshot = await EduOfflineStore.readSnapshotInfo(scope, 'score-pending-sync');
+    if (snapshot && Date.now() - Date.parse(snapshot.saved_at) <= 14 * 24 * 60 * 60 * 1000 && snapshot.value && typeof snapshot.value === 'object') {
+      pendingSync = snapshot.value;
+    } else {
+      const legacyKey = `et_offline_scores_v3_${user.school_id}_${user.id}`;
+      const raw = localStorage.getItem(legacyKey);
+      if (raw) {
+        const record = JSON.parse(raw);
+        if (record?.user_id === user.id && record?.school_id === user.school_id && record.pending_sync && typeof record.pending_sync === 'object') {
+          pendingSync = record.pending_sync;
+          await saveOfflineCacheToStorage();
+          localStorage.removeItem(legacyKey);
+        }
+      }
+    }
     const count = Object.keys(pendingSync).length;
     if (count > 0) {
       const btn = document.getElementById('syncBtn');
@@ -976,7 +1053,7 @@ async function syncPending() {
     else failed++;
   }
 
-  saveOfflineCacheToStorage();
+  await saveOfflineCacheToStorage();
   const remaining = Object.keys(pendingSync).length;
   if (remaining === 0) {
     document.getElementById('syncBtn').style.display = 'none';

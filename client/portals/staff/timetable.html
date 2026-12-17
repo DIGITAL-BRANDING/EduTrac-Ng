@@ -35,7 +35,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
 <script src="../../js/config.js"></script>
+<script src="../../js/offline-auth.js"></script>
 <script src="../../api/database.js"></script>
+<script src="../../js/offline-store.js"></script>
 <script src="../../api/auth.js"></script>
 <script src="../../api/calculations.js"></script>
 <script src="../../assets/js/sidebar.js"></script>
@@ -59,26 +61,66 @@ const PERIODS = [
 let notifier    = null;
 let notifActive = false;
 let allEntries  = [];
+let offlineCopyAt = null;
+let offlineScope = null;
+const TIMETABLE_CACHE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+
+async function readRecentTimetableSnapshot(name) {
+  const snapshot = await EduOfflineStore.readSnapshotInfo(offlineScope, name);
+  if (!snapshot) return null;
+  const savedAt = Date.parse(snapshot.saved_at || '');
+  if (!Number.isFinite(savedAt) || Date.now() - savedAt > TIMETABLE_CACHE_MAX_AGE_MS || savedAt > Date.now() + 5 * 60 * 1000) return null;
+  return snapshot;
+}
 
 (async () => {
   const user = await initPage(['teacher', 'admin'], 'My Timetable', 'timetable');
   if (!user) return;
+  offlineScope = EduOfflineStore.makeScope(user);
+  const localOnlySession = Boolean(EduOfflineAuth.getSession());
 
-  const { data: term } = await db.from('terms')
-    .select('*').eq('school_id', user.school_id).eq('is_current', true).maybeSingle();
+  let term;
+  try {
+    if (localOnlySession) throw new Error('Local-only offline session.');
+    const { data, error } = await db.from('terms').select('*')
+      .eq('school_id', user.school_id).eq('is_current', true).maybeSingle();
+    if (error) throw error;
+    term = data;
+    await EduOfflineStore.saveSnapshot(offlineScope, 'staff-timetable-term', term);
+  } catch (error) {
+    const cached = await readRecentTimetableSnapshot('staff-timetable-term').catch(() => null);
+    if (!cached) {
+      showError('#pageBody', 'Connect online once to prepare your timetable for offline viewing.');
+      return;
+    }
+    term = cached.value;
+    offlineCopyAt = cached.saved_at;
+  }
   if (!term) {
     showEmpty('#pageBody', 'No current term set. Ask admin to set the current term.');
     return;
   }
 
-  const { data: entries } = await db.from('timetable')
-    .select('day,period,room,subjects(name),classes(name)')
-    .eq('school_id', user.school_id)
-    .eq('teacher_id', user.id)
-    .eq('term_id', term.id)
-    .order('period');
-
-  allEntries = entries || [];
+  try {
+    if (localOnlySession) throw new Error('Local-only offline session.');
+    const { data, error } = await db.from('timetable')
+      .select('day,period,room,subjects(name),classes(name)')
+      .eq('school_id', user.school_id)
+      .eq('teacher_id', user.id)
+      .eq('term_id', term.id)
+      .order('period');
+    if (error) throw error;
+    allEntries = data || [];
+    await EduOfflineStore.saveSnapshot(offlineScope, `staff-timetable-${term.id}`, allEntries);
+  } catch (error) {
+    const cached = await readRecentTimetableSnapshot(`staff-timetable-${term.id}`).catch(() => null);
+    if (!cached) {
+      showError('#pageBody', 'This timetable has not been prepared on this device. Open it online once, then it will be available offline.');
+      return;
+    }
+    allEntries = cached.value || [];
+    offlineCopyAt = cached.saved_at;
+  }
 
   if (!allEntries.length) {
     document.getElementById('pageBody').innerHTML =
@@ -106,7 +148,9 @@ let allEntries  = [];
   html += '</div>';
 
   // Header + stats
-  html += '<div class="page-header"><h1>My Timetable</h1><p>' + term.name + ' Term &mdash; ' + totalPeriods + ' periods/week</p></div>';
+  html += '<div class="page-header"><h1>My Timetable</h1><p>' + term.name + ' Term &mdash; ' + totalPeriods + ' periods/week</p>';
+  if (offlineCopyAt) html += '<p style="color:#92400e;font-size:12px;margin-top:6px;">Offline copy · last saved ' + new Date(offlineCopyAt).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' }) + '</p>';
+  html += '</div>';
   html += '<div class="stat-grid" style="margin-bottom:24px;">';
   html += '<div class="stat-card"><div class="stat-card__icon">&#128197;</div><div class="stat-card__value">' + totalPeriods + '</div><div class="stat-card__label">Periods/Week</div></div>';
   html += '<div class="stat-card"><div class="stat-card__icon">&#128197;</div><div class="stat-card__value" style="color:var(--primary);">' + todayPeriods + '</div><div class="stat-card__label">Today</div></div>';

@@ -66,18 +66,61 @@ async function publicApiRequest(path, body = {}) {
 async function getCurrentUser() {
   const session = await getSession();
   if (!session) return null;
-  const { data } = await db.from('users')
-    .select('*, schools(*)')
-    .eq('id', session.user.id)
-    .single();
-  return data;
+
+  if (navigator.onLine) {
+    try {
+      const { data, error } = await db.from('users')
+        .select('*, schools(*)')
+        .eq('id', session.user.id)
+        .single();
+      if (!error && data) {
+        try {
+          localStorage.setItem('et_user_profile', JSON.stringify(data));
+          localStorage.setItem('et_user_profile_verified_at', String(Date.now()));
+        } catch {}
+        return data;
+      }
+    } catch (error) {
+      console.warn('[AUTH] Profile refresh failed; checking this device cache:', error?.message);
+    }
+  }
+
+  // A local profile is accepted only with the current Supabase session and a
+  // recent successful online verification. This supports temporary outages,
+  // but never creates an offline password login after the user signed out.
+  try {
+    const verifiedAt = Number(localStorage.getItem('et_user_profile_verified_at'));
+    const maxAge = 72 * 60 * 60 * 1000;
+    if (!verifiedAt || Date.now() - verifiedAt > maxAge || verifiedAt > Date.now() + 5 * 60 * 1000) return null;
+    const cached = JSON.parse(localStorage.getItem('et_user_profile') || 'null');
+    return cached?.id === session.user.id ? cached : null;
+  } catch {
+    return null;
+  }
 }
 
 async function requireAuth(allowedRoles = []) {
+  const offlineSession = window.EduOfflineAuth?.getSession?.();
+  if (offlineSession) {
+    const user = offlineSession.user;
+    const route = window.location.pathname;
+    const localRouteAllowed = (user.role === 'admin' && route === '/admin/timetable.html') ||
+      (user.role === 'teacher' && route === '/portals/staff/timetable.html');
+    if (!localRouteAllowed || (allowedRoles.length && !allowedRoles.includes(user.role))) {
+      const destination = user.role === 'teacher' ? '/portals/staff/timetable.html' : '/admin/timetable.html';
+      window.location.replace(destination);
+      return null;
+    }
+    return user;
+  }
+
   const session = await getSession();
   if (!session) { window.location.href = '/login.html'; return null; }
   const user = await getCurrentUser();
-  if (!user) { window.location.href = '/login.html'; return null; }
+  if (!user) {
+    if (navigator.onLine) window.location.href = '/login.html';
+    return null;
+  }
   if (user.is_active === false) {
     await db.auth.signOut();
     window.location.href = '/login.html'; return null;
@@ -94,7 +137,7 @@ async function logout() {
   // Clear this device's offline portal data before navigating away. This helper
   // is not loaded on every page, so keep it optional like api/auth.js does.
   try {
-    if (typeof clearPortalCacheOnLogout === 'function') clearPortalCacheOnLogout();
+    if (typeof clearPortalCacheOnLogout === 'function') await clearPortalCacheOnLogout();
   } catch (error) {
     console.warn('Could not clear the offline portal cache:', error);
   }
