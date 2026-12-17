@@ -15,13 +15,21 @@ function getStudentSession() {
 // portal sessions now end when the browser tab closes to protect shared devices.
 try { localStorage.removeItem('et_student_session'); } catch {}
 
+function studentLoginHref() {
+  try {
+    const saved = localStorage.getItem('et_school_student_login_return_url');
+    if (saved && /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/student-login$/.test(saved)) return saved;
+  } catch {}
+  return 'login.html';
+}
+
 function requireStudentAuth() {
   const s = getStudentSession();
-  if (!s) { window.location.href = 'login.html'; return null; }
+  if (!s) { window.location.href = studentLoginHref(); return null; }
   const loginTime = new Date(s.logged_in_at);
   if (!Number.isFinite(loginTime.getTime()) || loginTime.getTime() > Date.now() || Date.now() - loginTime.getTime() > 8 * 60 * 60 * 1000) {
     sessionStorage.removeItem('et_student_session');
-    window.location.href = 'login.html';
+    window.location.href = studentLoginHref();
     return null;
   }
   try { sessionStorage.setItem('et_student_session', JSON.stringify(s)); } catch {}
@@ -46,7 +54,7 @@ async function studentLogout() {
       keys.forEach(key=>localStorage.removeItem(key));
     }catch(error){console.warn('[Student] Could not clear offline student data:',error);}
   }
-  window.location.replace('login.html');
+  window.location.replace(studentLoginHref());
 }
 
 function normaliseStudentSchoolType(type) {

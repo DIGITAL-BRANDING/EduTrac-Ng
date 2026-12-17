@@ -22,10 +22,14 @@ slash. Add the exact Cloudflare Pages/custom frontend origins to Railway's
 School public websites use path-based URLs such as
 `https://edutrac.k-tech.com.ng/al-hujjah`. The Pages Function in `functions/`
 rewrites a valid one-segment school slug to `school.html` and leaves the
-browser-visible URL unchanged. The `_routes.json` file keeps static assets
-outside the Functions runtime. Deploy this through the connected Pages Git
-project (or a Wrangler Pages deployment that includes the `functions/`
-directory); dashboard direct upload does not bundle Pages Functions.
+browser-visible URL unchanged. School portals use the same slug, for example
+`/al-hujjah/login`, `/al-hujjah/apply`, `/al-hujjah/results`, and
+`/al-hujjah/student-login`; a second Pages Function maps those routes to their
+existing pages and passes the school slug to them. The `_routes.json` file
+keeps static assets outside the Functions runtime. Deploy this through the
+connected Pages Git project (or a Wrangler Pages deployment that includes the
+`functions/` directory); dashboard direct upload does not bundle Pages
+Functions.
 
 The intended custom frontend domain is `edutrac.k-tech.com.ng`. The frontend
 uses `window.location.origin` for Auth return links, so once Cloudflare Pages

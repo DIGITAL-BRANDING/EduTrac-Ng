@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <base href="/">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>EduTrack NG - Student Application</title>
@@ -706,7 +707,13 @@ function handleDocUpload(docId,label,input){
 
 async function applyPrefillFromQuery(){
   const p=new URLSearchParams(location.search);
-  const schoolId=p.get('school_id');
+  let schoolId=p.get('school_id');
+  const schoolSlug=p.get('school_slug');
+  if(!schoolId&&schoolSlug){
+    const{data,error}=await db.rpc('get_public_school_config_by_slug',{p_slug:schoolSlug});
+    if(error||!data?.ok||!data.school?.id)throw new Error('This school application page could not be found.');
+    schoolId=data.school.id;
+  }
   if(schoolId){await prepareSchoolApplication(schoolId);return;}
   const serial=p.get('serial'),pin=p.get('pin');
   if(serial)document.getElementById('serialNo').value=serial.toUpperCase();
@@ -723,6 +730,7 @@ async function prepareSchoolApplication(schoolId){
   if(error||!data?.ok)throw new Error(data?.error||error?.message||'Could not load this school application.');
   const school=data.school;
   if(!school?.id)throw new Error('Could not identify this school application.');
+  brandSchoolApplication(school);
   if(school.admission_method==='online_form'){
     await prepareOnlineApplication(school);
     return;
@@ -741,6 +749,7 @@ async function prepareSchoolApplication(schoolId){
 }
 
 async function prepareOnlineApplication(school){
+  brandSchoolApplication(school);
   _admissionMethod='online_form';
   _resolvedSchool=school;
   document.getElementById('schoolId').value=school.id;
@@ -762,6 +771,18 @@ async function prepareOnlineApplication(school){
   if(school.logo_url){const successLogo=document.getElementById('successLogo');if(successLogo){successLogo.src=school.logo_url;successLogo.alt=school.name;}}
   await loadSchoolSelects();
   renderDocUploads();
+}
+
+function brandSchoolApplication(school){
+  const slug=school.public_slug||new URLSearchParams(location.search).get('school_slug');
+  if(!slug)return;
+  const logo=document.querySelector('.apply-top .brand img');
+  if(logo&&school.logo_url){logo.src=school.logo_url;logo.alt=`${school.name} logo`;}
+  const brandText=document.querySelector('.apply-top .brand span');
+  if(brandText)brandText.textContent=school.name;
+  document.title=`Apply to ${school.name}`;
+  const loginLink=document.querySelector('.apply-top .login-link');
+  if(loginLink){loginLink.href=`/${slug}/login`;loginLink.textContent='School Portal Login';}
 }
 
 function validateStep(n){

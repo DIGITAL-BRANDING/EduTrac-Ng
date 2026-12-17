@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <base href="/">
   <link rel="icon" href="/icons/icon-96.png" type="image/png">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -129,11 +130,30 @@
 let currentSchoolId   = null;
 let allSchools        = [];
 let searchTimeout     = null;
+let schoolLandingUrl  = null;
 try { localStorage.removeItem('et_student_session'); } catch {}
 
 // ── Initialise ───────────────────────────────────────────────
 (async () => {
-  const schoolId = new URLSearchParams(location.search).get('school');
+  const params = new URLSearchParams(location.search);
+  const schoolId = params.get('school');
+  const schoolSlug = params.get('school_slug');
+
+  if (schoolSlug) {
+    const { data: config } = await db.rpc('get_public_school_config_by_slug', { p_slug: schoolSlug });
+    if (config?.ok && config.school) {
+      schoolLandingUrl = `/${config.school.public_slug || schoolSlug}`;
+      try { localStorage.setItem('et_school_student_login_return_url', `${schoolLandingUrl}/student-login`); } catch {}
+      selectSchool(config.school);
+      return;
+    }
+    try { localStorage.removeItem('et_school_student_login_return_url'); } catch {}
+    showStep('stepSchool');
+    document.getElementById('schoolSearch').placeholder = 'This school link is invalid. Search for your school.';
+    return;
+  }
+
+  try { localStorage.removeItem('et_school_student_login_return_url'); } catch {}
 
   if (schoolId) {
     // Came via school-specific landing page — resolve through the public RPC.
@@ -209,6 +229,12 @@ function selectSchool(school) {
 
   // Update badge
   document.getElementById('badgeSchoolName').textContent = school.name;
+  const backLink = document.querySelector('.login-card a[href="../../login.html"]');
+  if (backLink && schoolLandingUrl) {
+    backLink.href = schoolLandingUrl;
+    backLink.textContent = `← Back to ${school.name}`;
+    document.querySelector('.school-badge__change').style.display = 'none';
+  }
 
   // Update URL without reload (so bookmarks/sharing carry school param)
   const url = new URL(location.href);
@@ -278,7 +304,7 @@ async function studentLogin() {
     };
     sessionStorage.setItem('et_student_session', JSON.stringify(studentSession));
 
-    window.location.href = 'index.html';
+    window.location.href = '/portals/student/index.html';
 
   } catch (err) {
     errEl.textContent   = err.message;

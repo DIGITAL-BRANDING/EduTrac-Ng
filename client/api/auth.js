@@ -259,7 +259,12 @@ async function logout() {
     console.warn('Error clearing auth storage:', e);
   } finally {
     _clearProfileCache();
-    window.location.replace(new URL('/login.html', window.location.origin).href);
+    let loginPath = '/login.html';
+    try {
+      const saved = localStorage.getItem('et_school_login_return_url');
+      if (saved && /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/login$/.test(saved)) loginPath = saved;
+    } catch {}
+    window.location.replace(new URL(loginPath, window.location.origin).href);
   }
 }
 
@@ -273,10 +278,10 @@ function getStudentSession() {
 
 function requireStudentAuth() {
   const s = getStudentSession();
-  if (!s) { window.location.href = '/portals/student/login.html'; return null; }
+  if (!s) { window.location.href = _studentLoginPath(); return null; }
   if (Date.now() - new Date(s.logged_in_at).getTime() > 8 * 60 * 60 * 1000) {
     sessionStorage.removeItem('et_student_session');
-    window.location.href = '/portals/student/login.html';
+    window.location.href = _studentLoginPath();
     return null;
   }
   return s;
@@ -284,7 +289,15 @@ function requireStudentAuth() {
 
 function studentLogout() {
   sessionStorage.removeItem('et_student_session');
-  window.location.replace(new URL('/portals/student/login.html', window.location.origin).href);
+  window.location.replace(new URL(_studentLoginPath(), window.location.origin).href);
+}
+
+function _studentLoginPath() {
+  try {
+    const saved = localStorage.getItem('et_school_student_login_return_url');
+    if (saved && /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/student-login$/.test(saved)) return saved;
+  } catch {}
+  return '/portals/student/login.html';
 }
 
 // ── Private Helpers ────────────────────────────────────────────

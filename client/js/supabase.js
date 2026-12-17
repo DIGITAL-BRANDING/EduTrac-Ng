@@ -165,7 +165,12 @@ async function logout() {
     } catch (error) {
       console.warn('Could not clear local session storage:', error);
     }
-    window.location.replace(new URL('/login.html', window.location.origin).href);
+    let loginPath = '/login.html';
+    try {
+      const saved = localStorage.getItem('et_school_login_return_url');
+      if (saved && /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/login$/.test(saved)) loginPath = saved;
+    } catch {}
+    window.location.replace(new URL(loginPath, window.location.origin).href);
   }
 }
 

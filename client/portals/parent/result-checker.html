@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <base href="/">
   <link rel="icon" href="/icons/icon-96.png" type="image/png">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -370,13 +371,46 @@ function goToStep(n) {
 //  Init
 // ═══════════════════════════════════════════════════════════
 (async () => {
+  const params = new URLSearchParams(location.search);
+  const preSchoolId = params.get('school');
+  const schoolSlug = params.get('school_slug');
+  if (schoolSlug) {
+    const { data: config, error } = await db.rpc('get_public_school_config_by_slug', { p_slug: schoolSlug });
+    if (error || !config?.ok || !config.school) {
+      document.getElementById('headerTitle').textContent = 'School results unavailable';
+      document.getElementById('headerSub').textContent = 'Please return to the school website and try again.';
+      document.getElementById('gateCard').innerHTML = '<div style="padding:28px;text-align:center;color:#64748b;">This school result page could not be found.</div>';
+      return;
+    }
+    const school = config.school;
+    if (school.results_method === 'account_login') {
+      window.location.replace(`/${school.public_slug || schoolSlug}/login`);
+      return;
+    }
+    currentSchoolObj = school;
+    currentSchoolId = school.id;
+    allSchools = [school];
+    document.title = `${school.name} — Result Checker`;
+    document.getElementById('headerTitle').textContent = school.name;
+    document.getElementById('headerSub').textContent = 'School Result Checker';
+    const logo = document.getElementById('headerLogo');
+    if (school.logo_url) logo.innerHTML = `<img src="${esc(school.logo_url)}" alt="${esc(school.name)} logo">`;
+    const back = document.createElement('a');
+    back.href = `/${school.public_slug || schoolSlug}`;
+    back.textContent = `← Back to ${school.name}`;
+    back.style.cssText = 'display:inline-block;margin-top:8px;color:#cbd5e1;font-size:12px;text-decoration:none;';
+    document.querySelector('.rc-page-header').appendChild(back);
+    document.querySelectorAll('.school-badge__change').forEach(button => { button.style.display = 'none'; });
+    goToStep(1);
+    setTimeout(() => document.getElementById('serialNo')?.focus(), 100);
+    return;
+  }
+
   const { data: schools } = await db.from('schools')
     .select('id,name,state,lga,logo_url').eq('is_active', true).order('name');
   allSchools = schools || [];
 
   // If school is pre-set in query string, skip school step later
-  const params = new URLSearchParams(location.search);
-  const preSchoolId = params.get('school');
   if (preSchoolId) {
     const found = allSchools.find(s => s.id === preSchoolId);
     if (found) { currentSchoolObj = found; currentSchoolId = found.id; }
