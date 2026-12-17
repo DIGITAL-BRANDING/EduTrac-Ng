@@ -708,7 +708,8 @@ function handleDocUpload(docId,label,input){
 async function applyPrefillFromQuery(){
   const p=new URLSearchParams(location.search);
   let schoolId=p.get('school_id');
-  const schoolSlug=p.get('school_slug');
+  const pathParts=location.pathname.split('/').filter(Boolean);
+  const schoolSlug=p.get('school_slug')||(pathParts.length===2&&pathParts[1]==='apply'?pathParts[0]:null);
   if(!schoolId&&schoolSlug){
     const{data,error}=await db.rpc('get_public_school_config_by_slug',{p_slug:schoolSlug});
     if(error||!data?.ok||!data.school?.id)throw new Error('This school application page could not be found.');

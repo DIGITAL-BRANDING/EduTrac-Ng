@@ -20,7 +20,7 @@ function studentLoginHref() {
     const saved = localStorage.getItem('et_school_student_login_return_url');
     if (saved && /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/student-login$/.test(saved)) return saved;
   } catch {}
-  return 'login.html';
+  return '/portals/student/login.html';
 }
 
 function requireStudentAuth() {
@@ -54,7 +54,35 @@ async function studentLogout() {
       keys.forEach(key=>localStorage.removeItem(key));
     }catch(error){console.warn('[Student] Could not clear offline student data:',error);}
   }
-  window.location.replace(studentLoginHref());
+  const loginPath = studentLoginHref();
+  if (!navigator.onLine) {
+    showOfflineStudentLogoutNotice(loginPath);
+    return;
+  }
+  window.location.replace(loginPath);
+}
+
+function showOfflineStudentLogoutNotice(loginPath) {
+  try { history.replaceState(null, '', '/offline.html?logout=complete'); } catch {}
+  document.title = 'Signed out — EduTrac NG';
+  const main = document.createElement('main');
+  main.style.cssText = 'min-height:100vh;display:grid;place-content:center;padding:24px;background:#0d1117;color:#e2e8f0;font:16px system-ui,sans-serif;text-align:center';
+  const card = document.createElement('section');
+  card.style.cssText = 'max-width:420px;padding:32px 26px;background:#161d2e;border:1px solid #293246;border-radius:18px';
+  const title = document.createElement('h1');
+  title.textContent = 'You are signed out';
+  title.style.cssText = 'font-size:22px;margin:0 0 12px';
+  const message = document.createElement('p');
+  message.textContent = 'Your student session has been cleared on this device. Reconnect to sign in again.';
+  message.style.cssText = 'color:#aab5c7;line-height:1.6;margin:0 0 18px';
+  const link = document.createElement('a');
+  link.href = loginPath;
+  link.textContent = 'Open student login';
+  link.style.cssText = 'display:inline-block;color:#fff;background:#087447;padding:11px 18px;border-radius:9px;text-decoration:none;font-weight:700';
+  card.append(title, message, link);
+  main.append(card);
+  document.body.replaceChildren(main);
+  window.addEventListener('online', () => window.location.replace(loginPath), { once: true });
 }
 
 function normaliseStudentSchoolType(type) {

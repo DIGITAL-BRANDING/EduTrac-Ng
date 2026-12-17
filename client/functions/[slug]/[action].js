@@ -23,7 +23,6 @@ function buildSchoolActionRequest(context) {
   ) return null;
 
   const pageUrl = new URL(assetPath, context.request.url);
-  pageUrl.searchParams.set('school_slug', slug);
   return new Request(pageUrl, {
     method: context.request.method,
     headers: context.request.headers,

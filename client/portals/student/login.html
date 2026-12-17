@@ -137,7 +137,9 @@ try { localStorage.removeItem('et_student_session'); } catch {}
 (async () => {
   const params = new URLSearchParams(location.search);
   const schoolId = params.get('school');
-  const schoolSlug = params.get('school_slug');
+  const pathParts = location.pathname.split('/').filter(Boolean);
+  const schoolSlug = params.get('school_slug') ||
+    (pathParts.length === 2 && pathParts[1] === 'student-login' ? pathParts[0] : null);
 
   if (schoolSlug) {
     const { data: config } = await db.rpc('get_public_school_config_by_slug', { p_slug: schoolSlug });

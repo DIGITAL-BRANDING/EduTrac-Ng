@@ -1,5 +1,5 @@
 // ============================================================
-//  EduTrack NG — Service Worker v4.0 (ENHANCED)
+//  EduTrack NG — Service Worker v4.1 (ENHANCED)
 //  ─────────────────────────────────────────────────────────
 //  IMPROVEMENTS vs v3.1:
 //   ① Better offline fallback for unmemoized pages
@@ -11,7 +11,7 @@
 //   ⑦ Broadcast offline state to clients
 // ============================================================
 
-const SW_VERSION    = 'v4.0';
+const SW_VERSION    = 'v4.1';
 const SHELL_CACHE   = `edutrack-${SW_VERSION}-shell`;
 const PORTAL_CACHE  = `edutrack-${SW_VERSION}-portal`;
 const CDN_CACHE     = `edutrack-${SW_VERSION}-cdn`;
@@ -313,16 +313,14 @@ async function handlePortalNav(request, url) {
 
 async function handlePublicNav(request) {
   const url = new URL(request.url);
-  const path = url.pathname.toLowerCase();
-  const isAuthPage = /\/(login|register|reset-password)\.html$/.test(path);
   try {
     const freshRequest = new Request(request, { cache: 'no-store' });
     const response = await deduplicatedFetch(freshRequest);
-    if (response?.ok && !isAuthPage && !url.search) cacheResponse(SHELL_CACHE, request, response);
+    if (response?.ok && !url.search) cacheResponse(SHELL_CACHE, request, response);
     return response;
   } catch (e) {
     console.warn(`[SW ${SW_VERSION}] Network navigation failed: ${url.pathname}`, e.message);
-    const cached = isAuthPage ? null : await caches.match(request, { cacheName: SHELL_CACHE });
+    const cached = await caches.match(request, { cacheName: SHELL_CACHE });
     if (cached) return cached;
     const offlinePage = await caches.match('/offline.html', { cacheName: SHELL_CACHE });
     if (offlinePage) return offlinePage;

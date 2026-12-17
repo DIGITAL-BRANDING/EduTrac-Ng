@@ -420,7 +420,9 @@
     let schoolLoginContext = null;
 
     async function loadSchoolLoginContext() {
-      const slug = new URLSearchParams(location.search).get('school_slug');
+      const pathParts = location.pathname.split('/').filter(Boolean);
+      const slug = new URLSearchParams(location.search).get('school_slug') ||
+        (pathParts.length === 2 && pathParts[1] === 'login' ? pathParts[0] : null);
       if (!slug) {
         try { localStorage.removeItem('et_school_login_return_url'); } catch {}
         return;

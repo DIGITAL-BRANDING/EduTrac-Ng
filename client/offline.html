@@ -131,8 +131,39 @@
       'daily-activities.html': ['📌','Activities'],
     };
 
+    const logoutComplete = new URLSearchParams(location.search).get('logout') === 'complete';
+    function postLogoutLoginPath() {
+      try {
+        const studentLogin = localStorage.getItem('et_school_student_login_return_url');
+        if (studentLogin && /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/student-login$/.test(studentLogin)) return studentLogin;
+        const schoolLogin = localStorage.getItem('et_school_login_return_url');
+        if (schoolLogin && /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/login$/.test(schoolLogin)) return schoolLogin;
+      } catch {}
+      return '/login.html';
+    }
+
+    if (logoutComplete) {
+      document.title = 'Signed out — EduTrac NG';
+      document.querySelector('h1').textContent = 'You are signed out';
+      document.querySelector('.sub').textContent = 'Your session has been cleared on this device. Reconnect when you are ready to sign in again.';
+      document.querySelector('.tip-title').textContent = 'Logout complete';
+      document.querySelector('.tip ul').innerHTML = '<li>Your school or student session is no longer active on this device.</li><li>Offline changes already saved on this device remain queued for sync.</li>';
+      const actions = document.querySelector('.actions');
+      actions.replaceChildren();
+      const loginLink = document.createElement('a');
+      loginLink.className = 'btn btn-primary';
+      loginLink.href = postLogoutLoginPath();
+      loginLink.textContent = 'Open login page';
+      loginLink.style.textDecoration = 'none';
+      actions.append(loginLink);
+    }
+
     function tryReload() {
       if (navigator.onLine) {
+        if (logoutComplete) {
+          window.location.replace(postLogoutLoginPath());
+          return;
+        }
         const ref = document.referrer;
         window.location.href = (ref && ref !== location.href) ? ref : '/';
       } else {
@@ -144,6 +175,10 @@
       document.getElementById('statusDot').classList.add('online');
       document.getElementById('statusText').textContent = 'Connection restored! Redirecting…';
       setTimeout(() => {
+        if (logoutComplete) {
+          window.location.replace(postLogoutLoginPath());
+          return;
+        }
         const ref = document.referrer;
         window.location.href = (ref && ref !== location.href) ? ref : '/';
       }, 900);

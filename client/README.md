@@ -25,7 +25,7 @@ rewrites a valid one-segment school slug to `school.html` and leaves the
 browser-visible URL unchanged. School portals use the same slug, for example
 `/al-hujjah/login`, `/al-hujjah/apply`, `/al-hujjah/results`, and
 `/al-hujjah/student-login`; a second Pages Function maps those routes to their
-existing pages and passes the school slug to them. The `_routes.json` file
+existing pages, which read the school slug from the visible path. The `_routes.json` file
 keeps static assets outside the Functions runtime. Deploy this through the
 connected Pages Git project (or a Wrangler Pages deployment that includes the
 `functions/` directory); dashboard direct upload does not bundle Pages

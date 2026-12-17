@@ -373,7 +373,9 @@ function goToStep(n) {
 (async () => {
   const params = new URLSearchParams(location.search);
   const preSchoolId = params.get('school');
-  const schoolSlug = params.get('school_slug');
+  const pathParts = location.pathname.split('/').filter(Boolean);
+  const schoolSlug = params.get('school_slug') ||
+    (pathParts.length === 2 && pathParts[1] === 'results' ? pathParts[0] : null);
   if (schoolSlug) {
     const { data: config, error } = await db.rpc('get_public_school_config_by_slug', { p_slug: schoolSlug });
     if (error || !config?.ok || !config.school) {
