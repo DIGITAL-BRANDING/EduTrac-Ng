@@ -694,7 +694,7 @@ async function approveApplication() {
     }
 
     // Update application record
-    await db.from('student_applications').update({
+    const { error: applicationUpdateError } = await db.from('student_applications').update({
       status:           'approved',
       reviewed_at:      new Date().toISOString(),
       reviewed_by:      user.id,
@@ -702,6 +702,7 @@ async function approveApplication() {
       admission_number: admNo,
       intended_class_id: classId||null,
     }).eq('id', appId);
+    if (applicationUpdateError) throw new Error('Student was created, but the application record could not be updated: '+applicationUpdateError.message);
 
     const comboLabel = selApproveCombo
       ? (combos.find(x=>x.id===selApproveCombo)?.name||'Section assigned')

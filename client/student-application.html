@@ -707,6 +707,7 @@ function handleDocUpload(docId,label,input){
 
 async function applyPrefillFromQuery(){
   const p=new URLSearchParams(location.search);
+  const trackingOnly=p.get('mode')==='track';
   let schoolId=p.get('school_id');
   const pathParts=location.pathname.split('/').filter(Boolean);
   const schoolSlug=p.get('school_slug')||(pathParts.length===2&&pathParts[1]==='apply'?pathParts[0]:null);
@@ -715,7 +716,14 @@ async function applyPrefillFromQuery(){
     if(error||!data?.ok||!data.school?.id)throw new Error('This school application page could not be found.');
     schoolId=data.school.id;
   }
-  if(schoolId){await prepareSchoolApplication(schoolId);return;}
+  if(schoolId){
+    if(trackingOnly){
+      const{data,error}=await db.rpc('get_public_admission_config',{p_school_id:schoolId});
+      if(error||!data?.ok||!data.school?.id)throw new Error('This school tracking page could not be found.');
+      openTrackingPage(data.school);
+    }else await prepareSchoolApplication(schoolId);
+    return;
+  }
   const serial=p.get('serial'),pin=p.get('pin');
   if(serial)document.getElementById('serialNo').value=serial.toUpperCase();
   if(pin)document.getElementById('scratchPin').value=pin;
@@ -724,6 +732,28 @@ async function applyPrefillFromQuery(){
     const pinDigits=pin.replace(/[^0-9]/g,'');
     if(pinDigits.length===12) await validateCardAndRevealSchool();
   }
+  if(trackingOnly)throw new Error('This school tracking page could not be found.');
+}
+
+function openTrackingPage(school){
+  brandSchoolApplication(school);
+  document.title=`Track Admission — ${school.name}`;
+  document.getElementById('admissionHeadline').textContent=`Track your application to ${school.name}`;
+  document.getElementById('admissionIntro').textContent='Enter the tracking reference provided after submission and the guardian phone number used on the application.';
+  document.querySelector('.intro').style.display='none';
+  const bar=document.getElementById('trackBar');
+  bar.style.display='block';
+  document.getElementById('trackToggleBtn').style.display='none';
+  const p=new URLSearchParams(location.search),slug=p.get('school_slug')||school.public_slug;
+  const brand=document.querySelector('.apply-top .brand');
+  if(brand&&slug){brand.href=`/${slug}`;brand.style.textDecoration='none';brand.style.color='inherit';}
+  const login=document.querySelector('.apply-top .login-link');
+  if(login&&slug){
+    const back=document.createElement('a');back.className='login-link';back.href=`/${slug}/apply`;back.textContent='Apply to this school';
+    login.before(back);
+  }
+  const pendingRef=localStorage.getItem(`edutrac:pending-application:${slug||school.id}`);
+  if(pendingRef)document.getElementById('trackRef').value=pendingRef;
 }
 
 async function prepareSchoolApplication(schoolId){
@@ -884,6 +914,7 @@ async function submitApplication(){
   if(!validateStep(step))return;
   const btn=document.getElementById('nextBtn');
   btn.disabled=true;btn.textContent='Submitting\u2026';
+  let recoveryRef='';
   try{
     if(_admissionMethod==='scratch_card')await validateScratchCard();
     const schoolId=_resolvedSchool?.id||val('schoolId');
@@ -892,6 +923,9 @@ async function submitApplication(){
     const refBytes=new Uint8Array(16);
     crypto.getRandomValues(refBytes);
     const ref='STU-'+Array.from(refBytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+    recoveryRef=ref;
+    const schoolSlug=_resolvedSchool?.public_slug||new URLSearchParams(location.search).get('school_slug');
+    localStorage.setItem(`edutrac:pending-application:${schoolSlug||schoolId}`,ref);
 
     // Common programme fields
     const progFields={
@@ -930,38 +964,31 @@ async function submitApplication(){
       }
     }
 
-    let appId=null;
-
-    // Try the RPC first (handles card marking atomically)
-    const rpcName=_admissionMethod==='online_form'?'submit_online_student_application':'submit_student_application';
     const rpcArgs={
       p_school_id:schoolId,
+      p_ref_id:ref,
       p_full_name:val('fullName'),
+      p_parent_phone:val('parentPhone'),
+      p_guardian_name:val('parentName'),
+      p_parent_email:val('parentEmail')||null,
       p_gender:val('gender'),
       p_date_of_birth:val('dob')||null,
       p_address:val('address'),
-      p_guardian_name:val('parentName'),
-      p_parent_phone:val('parentPhone'),
-      p_parent_email:val('parentEmail')||null,
       p_medical_notes:val('medicalNotes')||null,
-      p_requested_class_id:null,
-      p_photo_url:null
-    };
-    if(_admissionMethod==='scratch_card')Object.assign(rpcArgs,{p_serial_no:val('serialNo'),p_pin:pinVal()});
-    const{data:result,error:rpcErr}=await db.rpc(rpcName,rpcArgs);
-
-    if(rpcErr||!result||result.error) throw new Error(result?.error||rpcErr?.message||'Application could not be submitted. Please try again.');
-    appId=result.id;
-    if(!appId) throw new Error('Application could not be saved. Please try again.');
-    const{data:stamped,error:stampErr}=await db.rpc('stamp_application_details',{
-      p_id:appId,
-      p_ref_id:ref,
       p_intended_level:progFields.intended_level,
       p_intended_program:progFields.intended_program,
       p_intended_combo:progFields.intended_combo,
-      p_photo_url:photoUrl
-    });
-    if(stampErr||!stamped) throw new Error('Application was received but its tracking reference could not be saved. Contact the school office before submitting again.');
+      p_photo_url:photoUrl,
+      p_serial_no:_admissionMethod==='scratch_card'?val('serialNo'):null,
+      p_pin:_admissionMethod==='scratch_card'?pinVal():null
+    };
+    const{data:result,error:rpcErr}=await db.rpc('submit_public_student_application',rpcArgs);
+    if(result&&!result.success){
+      localStorage.removeItem(`edutrac:pending-application:${schoolSlug||schoolId}`);
+      recoveryRef='';
+      throw new Error(result.error||'Application could not be submitted. Please try again.');
+    }
+    if(rpcErr||!result?.id) throw new Error(result?.error||rpcErr?.message||'Application could not be submitted. Please try again.');
 
     const finalRef=ref;
 
@@ -971,9 +998,26 @@ async function submitApplication(){
     document.getElementById('refBox').textContent='REF: '+finalRef;
     const _sch=selectedSchool();
     if(_sch?.logo_url){const _i=document.getElementById('successLogo');if(_i){_i.src=_sch.logo_url;_i.alt=_sch.name;}}
-    lastRef=finalRef;lastAppData=null;
+    lastRef=finalRef;
+    lastAppData={ref_id:finalRef,status:'pending',full_name:val('fullName'),gender:val('gender'),date_of_birth:val('dob')||null,address:val('address'),parent_name:val('parentName'),parent_phone:val('parentPhone'),parent_email:val('parentEmail'),medical_notes:val('medicalNotes'),intended_level:progFields.intended_level,intended_program:progFields.intended_program,intended_combo:progFields.intended_combo,photo_url:photoUrl,schools:_resolvedSchool};
     document.getElementById('success').classList.add('show');
-  }catch(e){alert(e.message||'Application submission failed.');}
+    localStorage.removeItem(`edutrac:pending-application:${schoolSlug||schoolId}`);
+  }catch(e){
+    if(recoveryRef){
+      try{
+        const recovery=await publicApiRequest('/api/track-application',{ref_id:recoveryRef,parent_phone:val('parentPhone')});
+        if(recovery?.application){
+          lastRef=recoveryRef;lastAppData=recovery.application;
+          document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+          document.getElementById('nav').style.display='none';document.getElementById('bar').style.width='100%';
+          document.getElementById('refBox').textContent='REF: '+recoveryRef;
+          document.getElementById('success').classList.add('show');
+          return;
+        }
+      }catch(_){/* The saved reference remains available on the tracking page. */}
+      alert(`We could not confirm whether the application was received. Save this tracking reference and check it before submitting again: ${recoveryRef}`);
+    }else alert(e.message||'Application submission failed.');
+  }
   finally{btn.disabled=false;btn.textContent='Submit Application';}
 }
 
@@ -1004,13 +1048,15 @@ async function checkStatus(){
   try{
     const response=await publicApiRequest('/api/track-application',{ref_id:ref,parent_phone:guardianPhone});
     const data=response.application;
+    if(data.status==='approved'&&data.is_enrolled)data.status='enrolled';
+    if(data.status==='enrolled')localStorage.removeItem(`edutrac:pending-application:${new URLSearchParams(location.search).get('school_slug')||data.school_id}`);
     // Resolve class/level name:
     // New applications store a plain-text level in intended_level.
     // Legacy applications may still have an intended_class_id UUID.
-    let className='\u2014';
+    let className=data.classes?.name||data.classes?.[0]?.name||'\u2014';
     if(data.intended_level){
       className=data.intended_level;
-    } else if(data.intended_class_id){
+    } else if(className==='\u2014'&&data.intended_class_id){
       try{
         const{data:cl}=await db.from('classes').select('name').eq('id',data.intended_class_id).single();
         if(cl)className=cl.name;
@@ -1064,7 +1110,11 @@ function renderStatus(d){
       </button>
     </div>`;
   }
-  if(s==='approved'||s==='enrolled'){
+  if(s==='approved'&&!d.is_enrolled){
+    html+=`<p class="st-reason" style="background:#eff6ff;color:#1e3a8a">Your application is approved. The school is completing your class enrollment; admission letter and ID card will be available here once enrollment is complete.</p>`;
+    html+=`<div class="dl-btns"><button class="dl-btn appform" onclick="downloadAppForm()">Application Form</button></div>`;
+  }
+  if(s==='enrolled'){
     html+=`<div class="dl-btns">
       <button class="dl-btn letter" onclick="downloadLetter()">
         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -1395,7 +1445,7 @@ function downloadAppForm(){
 
   <div style="text-align:center">
     <div class="ref-badge">REF: ${esc(ref)}</div>
-    <div style="font-size:11px;color:#6b7280">Date: ${today} &nbsp;|&nbsp; Status: <b style="color:#d97706">Pending Review</b></div>
+    <div style="font-size:11px;color:#6b7280">Date: ${today} &nbsp;|&nbsp; Status: <b style="color:${d.status==='rejected'?'#b91c1c':d.status==='enrolled'?'#15803d':d.status==='approved'?'#15803d':'#d97706'}">${esc(d.status==='rejected'?'Rejected':d.status==='enrolled'?'Enrolled':d.status==='approved'?'Approved':'Pending Review')}</b></div>
   </div>
 
   <!-- STUDENT DETAILS -->

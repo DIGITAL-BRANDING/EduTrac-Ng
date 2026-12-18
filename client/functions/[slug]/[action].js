@@ -6,6 +6,7 @@ const RESERVED_PATHS = new Set([
 const SCHOOL_ACTIONS = new Map([
   ['login', '/login.html'],
   ['apply', '/student-application.html'],
+  ['track-admission', '/student-application.html?mode=track'],
   ['results', '/portals/parent/result-checker.html'],
   ['student-login', '/portals/student/login.html'],
 ]);
@@ -23,6 +24,7 @@ function buildSchoolActionRequest(context) {
   ) return null;
 
   const pageUrl = new URL(assetPath, context.request.url);
+  pageUrl.searchParams.set('school_slug', slug);
   return new Request(pageUrl, {
     method: context.request.method,
     headers: context.request.headers,
