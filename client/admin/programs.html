@@ -82,7 +82,8 @@ let activeComboId=null;
 
 // ── School-type helpers ─────────────────────────────────────────
 function getSchoolType(){ return currentUser?.schools?.school_type || window._schoolType || 'o_level'; }
-function getPeriodLabel(){ const t=getSchoolType(); return (t==='tertiary'||t==='vocational')?'Semester':'Term'; }
+function isCreditBasedSchool(){ return ['tertiary','tertiary_institute','university','polytechnic','college','vocational','vocational_training','technical','technical_college','computer_training','computer_training_centre','computer_institute'].includes(String(getSchoolType()).trim().toLowerCase().replace(/[ -]+/g,'_')); }
+function getPeriodLabel(){ return isCreditBasedSchool()?'Semester':'Term'; }
 
 function openEdit(html){ document.getElementById('editBox').innerHTML=html; document.getElementById('editOverlay').classList.add('active'); }
 function closeEdit(){ document.getElementById('editOverlay').classList.remove('active'); }
@@ -110,6 +111,7 @@ function friendlyError(error, context='') {
 (async () => {
   currentUser = await initAdminLayout('programs', 'Academic Structure');
   if (!currentUser) return;
+  const studyLabel = isCreditBasedSchool() ? 'Courses' : 'Subjects';
 
   // Support deep links like programs.html?tab=classes (e.g. from the old classes.html redirect)
   const qsTab = new URLSearchParams(window.location.search).get('tab');
@@ -121,14 +123,14 @@ function friendlyError(error, context='') {
     <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
       <div>
         <h1 style="font-size:1.45rem;font-weight:800;margin:0;">Academic Structure</h1>
-        <p style="color:var(--ink-3);font-size:.875rem;margin:4px 0 0;">Everything to do with how your school is organised — programmes, levels, classes, subjects and combinations — all in one place.</p>
+        <p style="color:var(--ink-3);font-size:.875rem;margin:4px 0 0;">Everything to do with how your school is organised — programmes, levels, classes, ${studyLabel.toLowerCase()} and combinations — all in one place.</p>
       </div>
     </div>
     <div class="tab-bar">
       <button class="tab-btn" id="tab-programs" onclick="switchTab('programs')">${tabIcon('programs')} Programmes</button>
       <button class="tab-btn" id="tab-levels" onclick="switchTab('levels')">${tabIcon('levels')} Levels</button>
       <button class="tab-btn" id="tab-classes" onclick="switchTab('classes')">${tabIcon('classes')} Classes</button>
-      <button class="tab-btn" id="tab-subjects" onclick="switchTab('subjects')">${tabIcon('subjects')} Subjects</button>
+      <button class="tab-btn" id="tab-subjects" onclick="switchTab('subjects')">${tabIcon('subjects')} ${studyLabel}</button>
       <button class="tab-btn" id="tab-combinations" onclick="switchTab('combinations')">${tabIcon('combinations')} Combinations</button>
     </div>
     <div id="tabContent"><div style="text-align:center;padding:48px;color:var(--ink-3);">Loading…</div></div>
@@ -594,22 +596,23 @@ function renderSubjects(el) {
   // weighted CGPA (tertiary, vocational, computer_training). Showing the
   // field to o_level/islamic/tutorial_center admins would be confusing
   // noise for a concept their grading system never uses.
-  const usesCreditUnits = ['tertiary','vocational','computer_training'].includes(getSchoolType());
+  const usesCreditUnits = isCreditBasedSchool();
+  const studyLabel = usesCreditUnits ? 'Course' : 'Subject';
   el.innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:920px;">
       <div class="card">
-        <div class="card__header"><span class="card__title">Subjects (${subjects.length})</span></div>
+        <div class="card__header"><span class="card__title">${studyLabel}s (${subjects.length})</span></div>
         <div id="subjectListWrap" style="max-height:420px;overflow-y:auto;"></div>
-        <button class="btn btn--secondary btn--sm btn--full" style="margin-top:12px;" onclick="addDefaultSubjects()">Load 30 Nigerian Standard Subjects</button>
+        ${usesCreditUnits?'':`<button class="btn btn--secondary btn--sm btn--full" style="margin-top:12px;" onclick="addDefaultSubjects()">Load 30 Nigerian Standard Subjects</button>`}
       </div>
       <div class="card" style="align-self:flex-start;">
-        <div class="card__header"><span class="card__title">Add Subject</span></div>
+        <div class="card__header"><span class="card__title">Add ${studyLabel}</span></div>
         <div class="form-group"><label class="form-label">Name <span class="required">*</span></label>
-          <input id="newSubName" class="form-control" placeholder="Mathematics"></div>
+          <input id="newSubName" class="form-control" placeholder="${usesCreditUnits?'Introduction to Computer Science':'Mathematics'}"></div>
         <div class="form-group"><label class="form-label">Code</label>
           <input id="newSubCode" class="form-control" placeholder="MTH"></div>
         ${usesCreditUnits ? `
-        <div class="form-group"><label class="form-label">Credit Unit <span style="color:var(--ink-3);font-weight:400;">(for CGPA)</span></label>
+        <div class="form-group"><label class="form-label">Credit Units</label>
           <input type="number" min="1" id="newSubCredit" class="form-control" placeholder="2" value="1"></div>` : ''}
         <button class="btn btn--primary" onclick="addSubject()">+ Add</button>
         <hr style="margin:16px 0;border-color:var(--border);">
@@ -624,7 +627,7 @@ function renderSubjects(el) {
 function renderSubjectsList(){
   const wrap = document.getElementById('subjectListWrap');
   if (!wrap) return;
-  const usesCreditUnits = ['tertiary','vocational','computer_training'].includes(getSchoolType());
+  const usesCreditUnits = isCreditBasedSchool();
   if (!subjects.length) { wrap.innerHTML = '<p style="color:var(--ink-3);padding:8px 0;">No subjects yet.</p>'; return; }
   wrap.innerHTML = subjects.map(s=>`
     <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);">
@@ -642,15 +645,15 @@ function renderSubjectsList(){
 
 function editSubjectModal(id){
   const s = subjects.find(x => x.id === id); if (!s) return;
-  const usesCreditUnits = ['tertiary','vocational','computer_training'].includes(getSchoolType());
+  const usesCreditUnits = isCreditBasedSchool();
   openEdit(`
-    <h3>Edit Subject</h3>
+    <h3>Edit ${usesCreditUnits?'Course':'Subject'}</h3>
     <div class="form-group"><label class="form-label">Name <span class="required">*</span></label>
       <input id="es-name" class="form-control" value="${esc(s.name)}"></div>
     <div class="form-group"><label class="form-label">Code</label>
       <input id="es-code" class="form-control" value="${esc(s.code||'')}"></div>
     ${usesCreditUnits ? `
-    <div class="form-group"><label class="form-label">Credit Unit <span style="color:var(--ink-3);font-weight:400;">(for CGPA)</span></label>
+    <div class="form-group"><label class="form-label">Credit Units</label>
       <input type="number" min="1" id="es-credit" class="form-control" value="${s.credit_unit||1}"></div>` : ''}
     <div style="display:flex;gap:8px;margin-top:16px;">
       <button class="btn btn--primary" onclick="updateSubject('${id}')">Update</button>

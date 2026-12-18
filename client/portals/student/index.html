@@ -30,6 +30,11 @@
     .stu-notice{padding:15px 17px;border-radius:13px;border:1px solid var(--border);background:var(--surface);line-height:1.55;}
     .stu-notice--warning{border-color:#f5d38a;background:#fffbeb;color:#854d0e;}
     .stu-contact{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+    .stu-subject-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;}
+    .stu-subject-card{padding:14px 15px;background:var(--surface);border:1px solid var(--border);border-radius:12px;}
+    .stu-subject-card strong{display:block;font-size:.88rem;}
+    .stu-subject-card small{display:block;margin-top:5px;color:var(--ink-3);font-size:.75rem;}
+    .course-summary{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:13px;}
     @media(max-width:600px){.stu-welcome{padding:18px;border-radius:14px}.stu-actions{grid-template-columns:1fr 1fr}.stu-action{align-items:flex-start;padding:12px;gap:9px}.stu-action-icon{width:36px;height:36px}.stu-action small{font-size:.7rem}}
     @media(max-width:380px){.stu-actions{grid-template-columns:1fr}}
   </style>
@@ -74,6 +79,30 @@
           ? ''
           : `<div class="stu-notice stu-notice--warning"><strong>No current ${escapeStudentHtml(labels.period.toLowerCase())} is active.</strong><br>Your school will make the current period available when setup is complete.</div>`;
 
+        let studyLoadSection='';
+        if(isStudentCourseBased(ctx.schoolType)){
+          try{
+            const registration=await studentCachedQuery(ctx.session,'course-registration',async()=>{
+              const{data,error}=await db.rpc('get_student_course_registration',{p_portal_token:ctx.session.portal_token});
+              if(error)throw error;
+              if(!data?.ok)throw new Error(data?.error||'Course registration is not available yet.');
+              return data;
+            });
+            const registered=(registration.registered_courses||[]).filter(course=>course.status==='registered');
+            const totalUnits=registered.reduce((sum,course)=>sum+(Number(course.credit_unit)||1),0);
+            studyLoadSection=`<section aria-labelledby="studyLoadTitle">
+              <h3 class="stu-section-title" id="studyLoadTitle">My courses · ${escapeStudentHtml(registration.term?.name||labels.period)}</h3>
+              <div class="course-summary"><div><strong>${registered.length} registered course${registered.length===1?'':'s'}</strong><div style="font-size:.78rem;color:var(--ink-3);margin-top:4px;">${escapeStudentHtml(registration.program?.name||classLabel||'Your assigned programme')} · ${totalUnits} credit units</div></div><a class="btn btn--primary btn--sm" href="courses.html">Register / manage courses</a></div>
+              ${registered.length?`<div class="stu-subject-grid" style="margin-top:10px;">${registered.map(course=>`<article class="stu-subject-card"><strong>${escapeStudentHtml(course.code?`${course.code} · `:'')}${escapeStudentHtml(course.name)}</strong><small>${escapeStudentHtml(course.kind==='carry'?'Carry-over course':'Current semester course')} · ${Number(course.credit_unit)||1} credit unit${Number(course.credit_unit)===1?'':'s'}</small></article>`).join('')}</div>`:'<div class="stu-notice" style="margin-top:10px;">You have not registered courses for this semester yet. Open course registration to get started.</div>'}
+            </section>`;
+          }catch(error){
+            studyLoadSection=`<section><h3 class="stu-section-title">My courses</h3><div class="stu-notice">Course registration is not set up for this semester yet. Contact your school office if this message continues.</div></section>`;
+          }
+        }else{
+          const classSubjects=window._stuSubjectMaps?.classSubjectMap?.[classId]||[];
+          studyLoadSection=`<section aria-labelledby="studyLoadTitle"><h3 class="stu-section-title" id="studyLoadTitle">My subjects</h3>${classSubjects.length?`<div class="stu-subject-grid">${classSubjects.map(subject=>`<article class="stu-subject-card"><strong>${escapeStudentHtml(subject.name)}</strong>${subject.code?`<small>${escapeStudentHtml(subject.code)}</small>`:''}</article>`).join('')}</div>`:'<div class="stu-notice">Your subjects have not been assigned to this class yet. Contact your school office.</div>'}</section>`;
+        }
+
         document.getElementById('pageBody').innerHTML=`
           <div class="stu-home">
             <section class="stu-welcome" aria-label="Student welcome">
@@ -92,6 +121,8 @@
             </section>
 
             ${placementNotice}${termNotice}
+
+            ${studyLoadSection}
 
             <section aria-labelledby="studentTasksTitle">
               <h3 class="stu-section-title" id="studentTasksTitle">What would you like to do?</h3>

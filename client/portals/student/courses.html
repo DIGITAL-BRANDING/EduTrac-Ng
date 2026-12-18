@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a6e3f">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icons/icon-96.png" type="image/png">
+  <title>Course Registration · EduTrac NG</title>
+  <link rel="stylesheet" href="../../assets/css/global.css">
+  <style>
+    .course-page{max-width:1100px;margin:0 auto;display:grid;gap:16px;}
+    .course-intro{padding:20px 22px;border-radius:16px;color:white;background:linear-gradient(120deg,#064e3b,#0a6e3f 62%,#15803d);}
+    .course-intro h2{font-size:1.25rem;margin:0 0 6px;}
+    .course-intro p{font-size:.88rem;color:#e4f3ea;margin:0;line-height:1.55;}
+    .course-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}
+    .course-table-wrap{overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--surface);}
+    .course-table{width:100%;border-collapse:collapse;min-width:620px;}
+    .course-table th,.course-table td{padding:12px 14px;border-bottom:1px solid var(--border);text-align:left;font-size:.84rem;}
+    .course-table th{background:var(--surface-2);color:var(--ink-2);font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;}
+    .course-table tr:last-child td{border-bottom:0;}
+    .course-table input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary);}
+    .course-kind{min-height:38px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;}
+    .unit-total{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;background:var(--primary-light);border-radius:11px;font-size:.9rem;font-weight:800;color:var(--primary);}
+    .course-state{padding:13px 15px;border-radius:11px;background:var(--surface);border:1px solid var(--border);color:var(--ink-3);font-size:.84rem;line-height:1.5;}
+    .course-state.error{background:#fff7ed;border-color:#fed7aa;color:#9a3412;}
+    .semester-print{display:none;}
+    .semester-print__head{text-align:center;border-bottom:2px solid #111;padding-bottom:14px;margin-bottom:16px;}
+    .semester-print__school{font-size:1.45rem;font-weight:900;text-transform:uppercase;}
+    .semester-print__title{font-size:1rem;font-weight:800;margin-top:7px;}
+    .semester-print__meta{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;margin:18px 0;font-size:.84rem;}
+    .semester-print__meta div{border-bottom:1px dotted #777;padding:5px 0;}
+    .semester-print table{width:100%;border-collapse:collapse;font-size:.82rem;}
+    .semester-print th,.semester-print td{border:1px solid #333;padding:8px;text-align:left;}
+    .semester-print th{background:#eee!important;}
+    .semester-print__signatures{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:60px;}
+    .semester-print__signatures div{border-top:1px solid #333;padding-top:8px;font-size:.78rem;text-align:center;}
+    @media(max-width:600px){.course-intro{padding:17px}.course-toolbar{align-items:stretch}.course-toolbar .btn{width:100%;min-height:44px}}
+    @media print{
+      body{background:#fff!important;color:#111!important;}
+      .sidebar,.sidebar-overlay,.topbar,.bottom-nav,.course-interactive{display:none!important;}
+      .main-content{margin:0!important;padding:0!important;width:100%!important;}
+      .page-body{padding:0!important;margin:0!important;}
+      .semester-print{display:block!important;padding:0!important;border:0!important;box-shadow:none!important;}
+      @page{size:A4 portrait;margin:16mm;}
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
+  <script src="../../js/config.js"></script>
+  <script src="../../js/supabase.js"></script>
+  <script src="layout.js"></script>
+  <script>
+    const escapeCourseHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    let courseContext=null;
+    let courseState=null;
+
+    (async()=>{
+      try{
+        courseContext=await initStudentLayout('courses','Course registration');
+        if(!courseContext)return;
+        if(!isStudentCourseBased(courseContext.schoolType)){
+          document.getElementById('pageBody').innerHTML='<div class="card" style="max-width:720px;margin:auto;padding:22px;"><h2>Subjects for your class</h2><p>This school uses subject registration by class. Your assigned subjects are shown on your dashboard.</p><a class="btn btn--primary" href="index.html">Back to dashboard</a></div>';
+          return;
+        }
+        courseState=await studentCachedQuery(courseContext.session,'course-registration',async()=>{
+          const{data,error}=await db.rpc('get_student_course_registration',{p_portal_token:courseContext.session.portal_token});
+          if(error)throw error;
+          if(!data?.ok)throw new Error(data?.error||'Could not load course registration.');
+          return data;
+        });
+        if(!courseState?.ok)throw new Error(courseState?.error||'Could not load course registration.');
+        renderCourseRegistration();
+      }catch(error){
+        console.error('[Student courses] Could not load registration:',error);
+        const target=document.getElementById('pageBody')||document.getElementById('app');
+        target.innerHTML=`<div class="card" style="max-width:700px;margin:20px auto;padding:22px;"><h2>Course registration is unavailable</h2><p style="color:var(--ink-3);">${escapeCourseHtml(error.message||'Please try again or contact your school office.')}</p><a class="btn btn--secondary" href="index.html">Back to dashboard</a></div>`;
+      }
+    })();
+
+    function getCourseRows(){
+      const rows=new Map();
+      (courseState.available_courses||[]).forEach(course=>rows.set(course.id,{...course,regularAvailable:true,carryAvailable:false}));
+      (courseState.carry_candidates||[]).forEach(course=>{
+        const row=rows.get(course.id)||{...course,regularAvailable:false,carryAvailable:false};
+        Object.assign(row,{carryAvailable:true,source_term_id:course.source_term_id,source_term_name:course.source_term_name,previous_score:course.previous_score});
+        rows.set(course.id,row);
+      });
+      (courseState.registered_courses||[]).filter(course=>course.status==='registered').forEach(course=>{
+        const row=rows.get(course.id)||{...course,regularAvailable:course.kind==='regular',carryAvailable:course.kind==='carry'};
+        row.currentRegistration=course;
+        rows.set(course.id,row);
+      });
+      return [...rows.values()].sort((a,b)=>a.name.localeCompare(b.name));
+    }
+
+    function renderCourseRegistration(){
+      const active=(courseState.registered_courses||[]).filter(course=>course.status==='registered');
+      const total=active.reduce((sum,course)=>sum+(Number(course.credit_unit)||1),0);
+      const rows=getCourseRows();
+      const offline=!navigator.onLine;
+      document.getElementById('pageBody').innerHTML=`
+        <div class="course-page">
+          <section class="course-intro course-interactive"><h2>Semester course registration</h2><p>Select the courses assigned to your department or section. Mark a previously failed course as carry-over. Review your credit units, save, then print your form.</p></section>
+          ${offline?'<div class="course-state">You are viewing saved registration information offline. Connect to the internet to register, drop or carry courses.</div>':''}
+          <section class="card course-interactive" style="padding:18px;">
+            <div class="course-toolbar"><div><strong>${escapeCourseHtml(courseState.program?.name||courseState.class?.name||'Assigned programme')}</strong><div style="font-size:.82rem;color:var(--ink-3);margin-top:4px;">${escapeCourseHtml(courseState.term?.name||'Current semester')}${courseState.class?.name&&courseState.program?.name?` · ${escapeCourseHtml(courseState.class.name)}`:''}</div></div><button class="btn btn--secondary" onclick="printSemesterForm()" ${active.length?'':'disabled'}>🖨️ Print semester form</button></div>
+            <div class="course-table-wrap" style="margin-top:16px;"><table class="course-table"><thead><tr><th>Select</th><th>Course</th><th>Units</th><th>Registration type</th></tr></thead><tbody>${rows.map(course=>{
+              const current=course.currentRegistration;
+              const checked=current?'checked':'';
+              const kind=current?.kind||(course.carryAvailable&&!course.regularAvailable?'carry':'regular');
+              const kinds=[course.regularAvailable?'regular':null,course.carryAvailable?'carry':null].filter(Boolean);
+              if(current&&!kinds.includes(current.kind))kinds.push(current.kind);
+              const typeControl=kinds.length>1?`<select class="course-kind" data-kind-for="${course.id}" ${offline?'disabled':''}>${kinds.map(value=>`<option value="${value}" ${value===kind?'selected':''}>${value==='carry'?'Carry-over':'Regular'}</option>`).join('')}</select>`:`<span>${kind==='carry'?'Carry-over':'Regular'}</span>`;
+              const previous=course.carryAvailable?`<small style="display:block;color:var(--ink-3);margin-top:3px;">Previous score: ${Number(course.previous_score).toFixed(1)}% · ${escapeCourseHtml(course.source_term_name||'Previous semester')}</small>`:'';
+              return `<tr data-course-row="${course.id}"><td><input type="checkbox" class="course-check" data-course-id="${course.id}" ${checked} ${offline?'disabled':''} aria-label="Select ${escapeCourseHtml(course.name)}"></td><td><strong>${escapeCourseHtml(course.code?`${course.code} · `:'')}${escapeCourseHtml(course.name)}</strong>${previous}</td><td>${Number(course.credit_unit)||1}</td><td>${typeControl}</td></tr>`;
+            }).join('')||'<tr><td colspan="4">No courses have been assigned to your class or programme for this semester. Contact your school office.</td></tr>'}</tbody></table></div>
+            <div class="unit-total" style="margin-top:14px;"><span id="selectedCourseCount">${active.length} courses selected</span><span id="selectedUnitCount">${total} credit units</span></div>
+            <div id="courseRegistrationStatus" class="course-state" style="display:none;margin-top:12px;" aria-live="polite"></div>
+            <div class="course-toolbar" style="margin-top:14px;"><span style="font-size:.78rem;color:var(--ink-3);">Unselecting a registered course and saving will mark it dropped.</span><button id="saveCourseRegistration" class="btn btn--primary" onclick="saveCourseRegistration()" ${offline||!rows.length?'disabled':''}>Save course registration</button></div>
+          </section>
+          <section class="semester-print card" id="semesterPrintForm"></section>
+        </div>`;
+      renderPrintForm();
+      document.querySelectorAll('.course-check,.course-kind').forEach(input=>input.addEventListener('change',updateCourseTotals));
+    }
+
+    function getSelectedCourses(){
+      return [...document.querySelectorAll('.course-check:checked')].map(input=>{
+        const id=input.dataset.courseId;
+        const row=getCourseRows().find(course=>course.id===id);
+        const select=document.querySelector(`[data-kind-for="${id}"]`);
+        const kind=select?.value||row?.currentRegistration?.kind||(row?.carryAvailable&&!row?.regularAvailable?'carry':'regular');
+        return row?{...row,kind}:null;
+      }).filter(Boolean);
+    }
+
+    function updateCourseTotals(){
+      const selected=getSelectedCourses();
+      document.getElementById('selectedCourseCount').textContent=`${selected.length} course${selected.length===1?'':'s'} selected`;
+      document.getElementById('selectedUnitCount').textContent=`${selected.reduce((sum,course)=>sum+(Number(course.credit_unit)||1),0)} credit units`;
+    }
+
+    function renderPrintForm(){
+      const selected=(courseState.registered_courses||[]).filter(course=>course.status==='registered');
+      const units=selected.reduce((sum,course)=>sum+(Number(course.credit_unit)||1),0);
+      const school=courseContext.school||{};
+      const student=courseContext.student||{};
+      const session=courseContext.session||{};
+      document.getElementById('semesterPrintForm').innerHTML=`
+        <div class="semester-print__head"><div class="semester-print__school">${escapeCourseHtml(school.name||'School')}</div><div>${escapeCourseHtml([school.address,school.lga,school.state].filter(Boolean).join(', '))}</div><div class="semester-print__title">STUDENT SEMESTER COURSE REGISTRATION FORM</div></div>
+        <div class="semester-print__meta"><div><strong>Student:</strong> ${escapeCourseHtml(student.full_name||session.full_name||'')}</div><div><strong>Admission number:</strong> ${escapeCourseHtml(student.admission_no||session.admission_no||'')}</div><div><strong>Programme / Department:</strong> ${escapeCourseHtml(courseState.program?.name||'')}</div><div><strong>Class / Section:</strong> ${escapeCourseHtml(courseState.class?.name||'')}</div><div><strong>Semester:</strong> ${escapeCourseHtml(courseState.term?.name||'')}</div><div><strong>Academic year:</strong> ${escapeCourseHtml(courseState.term?.academic_year||'')}</div></div>
+        <table><thead><tr><th>No.</th><th>Course code</th><th>Course title</th><th>Units</th><th>Type</th></tr></thead><tbody>${selected.map((course,index)=>`<tr><td>${index+1}</td><td>${escapeCourseHtml(course.code||'—')}</td><td>${escapeCourseHtml(course.name)}</td><td>${Number(course.credit_unit)||1}</td><td>${course.kind==='carry'?'Carry-over':'Regular'}</td></tr>`).join('')||'<tr><td colspan="5">No courses registered yet.</td></tr>'}</tbody><tfoot><tr><th colspan="3">Total registered credit units</th><th>${units}</th><th></th></tr></tfoot></table>
+        <div class="semester-print__signatures"><div>Student’s signature / date</div><div>Head of Department / authorised officer</div></div>`;
+    }
+
+    function printSemesterForm(){
+      if(!(courseState.registered_courses||[]).some(course=>course.status==='registered'))return;
+      window.print();
+    }
+
+    async function saveCourseRegistration(){
+      const button=document.getElementById('saveCourseRegistration');
+      const status=document.getElementById('courseRegistrationStatus');
+      const selected=getSelectedCourses();
+      if(!selected.length){status.textContent='Select at least one course before saving.';status.className='course-state error';status.style.display='block';return;}
+      if(!navigator.onLine){status.textContent='Connect to the internet to save changes.';status.className='course-state error';status.style.display='block';return;}
+      button.disabled=true;button.textContent='Saving…';status.style.display='none';
+      try{
+        const regular=selected.filter(course=>course.kind==='regular').map(course=>course.id);
+        const carry=selected.filter(course=>course.kind==='carry').map(course=>course.id);
+        const{data,error}=await db.rpc('save_student_course_registration',{
+          p_portal_token:courseContext.session.portal_token,
+          p_regular_course_ids:regular,
+          p_carry_course_ids:carry,
+        });
+        if(error)throw error;
+        if(!data?.ok)throw new Error(data?.error||'Could not save course registration.');
+        courseState=data;
+        saveStudentCache(courseContext.session,'course-registration',data);
+        renderCourseRegistration();
+        const savedStatus=document.getElementById('courseRegistrationStatus');
+        savedStatus.textContent='Your semester course registration has been saved. You can now print the form.';
+        savedStatus.style.display='block';
+      }catch(error){
+        status.textContent=error.message||'Could not save course registration. Please try again.';
+        status.className='course-state error';status.style.display='block';
+        button.disabled=false;button.textContent='Save course registration';
+      }
+    }
+  </script>
+  <script src="../../js/pwa-v2.1.js"></script>
+  <script src="../../assets/js/theme-switcher.js"></script>
+  <script src="../../js/assistant.js"></script>
+</body>
+</html>

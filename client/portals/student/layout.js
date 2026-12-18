@@ -88,7 +88,14 @@ function showOfflineStudentLogoutNotice(loginPath) {
 function normaliseStudentSchoolType(type) {
   const aliases = {
     primary: 'o_level',
+    primary_school: 'o_level',
     secondary: 'o_level',
+    secondary_school: 'o_level',
+    nursery: 'o_level',
+    nursery_school: 'o_level',
+    nursery_primary: 'o_level',
+    primary_secondary: 'o_level',
+    basic_school: 'o_level',
     both: 'o_level',
     islamiyya: 'islamic',
     islamic_institute: 'islamic',
@@ -110,14 +117,18 @@ function getStudentInstitutionLabels(type) {
   const t = normaliseStudentSchoolType(type);
   const labels = {
     o_level: { learner: 'Student', class: 'Class', subject: 'Subject', period: 'Term', fees: 'Fees', results: 'Results' },
-    tertiary: { learner: 'Student', class: 'Level', subject: 'Course', period: 'Semester', fees: 'Fees', results: 'Results' },
-    vocational: { learner: 'Trainee', class: 'Batch / Level', subject: 'Module', period: 'Training Period', fees: 'Training Fees', results: 'Assessments' },
+    tertiary: { learner: 'Student', class: 'Department / Section', subject: 'Course', period: 'Semester', fees: 'Fees', results: 'Results' },
+    vocational: { learner: 'Trainee', class: 'Department / Section', subject: 'Course', period: 'Semester', fees: 'Training Fees', results: 'Assessments' },
     islamic: { learner: 'Student', class: 'Level / Class', subject: 'Subject', period: 'Term', fees: 'Fees', results: 'Results' },
-    computer_training: { learner: 'Trainee', class: 'Batch', subject: 'Module', period: 'Training Period', fees: 'Training Fees', results: 'Assessments' },
+    computer_training: { learner: 'Trainee', class: 'Department / Section', subject: 'Course', period: 'Semester', fees: 'Training Fees', results: 'Assessments' },
     tutorial_center: { learner: 'Student', class: 'Class / Batch', subject: 'Subject', period: 'Term', fees: 'Fees', results: 'Results' },
     other: { learner: 'Learner', class: 'Level / Group', subject: 'Module', period: 'Period', fees: 'Fees', results: 'Records' },
   };
   return labels[t] || labels.o_level;
+}
+
+function isStudentCourseBased(type) {
+  return ['tertiary','vocational','computer_training'].includes(normaliseStudentSchoolType(type));
 }
 
 function studentCacheKey(session, name) {
@@ -172,6 +183,7 @@ function renderStudentLayout(activePage, pageTitle, unreadCount, options) {
   unreadCount = unreadCount || 0;
   options = options || {};
   const labels = getStudentInstitutionLabels(options.schoolType);
+  const courseBased = isStudentCourseBased(options.schoolType);
   const navItems = [
     { id: 'dashboard',     icon: '&#127968;', label: 'Home',          href: 'index.html' },
     { id: 'results',       icon: '&#128202;', label: labels.results,  href: 'results.html' },
@@ -180,6 +192,10 @@ function renderStudentLayout(activePage, pageTitle, unreadCount, options) {
     { id: 'notifications', icon: '&#128276;', label: 'Notifications', href: 'notifications.html' },
     { id: 'profile',       icon: '&#128100;', label: 'Profile',       href: 'profile.html' },
   ];
+  if (courseBased) {
+    navItems.splice(1,0,{ id:'courses',icon:'&#128218;',label:'Course registration',href:'courses.html' });
+  }
+  const bottomNavItems = courseBased ? navItems.filter(item=>['dashboard','courses','results','notifications','profile'].includes(item.id)) : navItems;
 
   const badge = unreadCount > 0 ? '<span class="stu-notif-badge">' + (unreadCount > 99 ? '99+' : unreadCount) + '</span>' : '';
   const bnBadge = unreadCount > 0 ? '<span class="stu-bnav-badge">' + (unreadCount > 9 ? '9+' : unreadCount) + '</span>' : '';
@@ -230,7 +246,7 @@ function renderStudentLayout(activePage, pageTitle, unreadCount, options) {
       '<div class="page-body" id="pageBody"></div>' +
     '</div>' +
     '<nav class="bottom-nav">' +
-      navItems.map(function(n) {
+      bottomNavItems.map(function(n) {
         return '<a href="' + n.href + '" class="' + (activePage === n.id ? 'active' : '') + '">' +
           '<span class="bnav-icon">' + n.icon + '</span>' + n.label +
           (n.id === 'notifications' && unreadCount > 0 ? bnBadge : '') +
