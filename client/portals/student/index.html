@@ -55,6 +55,7 @@
         const ctx=await initStudentLayout('dashboard','Home');
         if(!ctx)return;
         const {student,school,term,labels,dashSettings}=ctx;
+        const classId=ctx.classId||student?.class_id||null;
         const displayName=student?.full_name||ctx.session.full_name||'Student';
         const firstName=displayName.trim().split(/\s+/)[0]||'Student';
         const className=student?.class_name||ctx.currentEnrollment?.classes?.name||'';
