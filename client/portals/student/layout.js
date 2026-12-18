@@ -186,6 +186,7 @@ function renderStudentLayout(activePage, pageTitle, unreadCount, options) {
   const courseBased = isStudentCourseBased(options.schoolType);
   const navItems = [
     { id: 'dashboard',     icon: '&#127968;', label: 'Home',          href: 'index.html' },
+    { id: 'assignments',   icon: '&#128221;', label: 'Assignments & Tests', href: 'assignments.html' },
     { id: 'results',       icon: '&#128202;', label: labels.results,  href: 'results.html' },
     { id: 'attendance',    icon: '&#128203;', label: 'Attendance',    href: 'attendance.html' },
     { id: 'fees',          icon: '&#128176;', label: labels.fees,     href: 'fees.html' },
@@ -195,7 +196,10 @@ function renderStudentLayout(activePage, pageTitle, unreadCount, options) {
   if (courseBased) {
     navItems.splice(1,0,{ id:'courses',icon:'&#128218;',label:'Course registration',href:'courses.html' });
   }
-  const bottomNavItems = courseBased ? navItems.filter(item=>['dashboard','courses','results','notifications','profile'].includes(item.id)) : navItems;
+  const bottomNavIds = courseBased
+    ? ['dashboard','courses','assignments','results','profile']
+    : ['dashboard','assignments','results','attendance','profile'];
+  const bottomNavItems = navItems.filter(item=>bottomNavIds.includes(item.id));
 
   const badge = unreadCount > 0 ? '<span class="stu-notif-badge">' + (unreadCount > 99 ? '99+' : unreadCount) + '</span>' : '';
   const bnBadge = unreadCount > 0 ? '<span class="stu-bnav-badge">' + (unreadCount > 9 ? '9+' : unreadCount) + '</span>' : '';
@@ -333,6 +337,15 @@ async function initStudentLayout(activePage, pageTitle) {
   // Render the layout shell
   document.getElementById('app').innerHTML =
     renderStudentLayout(activePage, pageTitle, unread_count || 0, { schoolType: schoolType });
+
+  // Keep the student work page available for offline reading/drafts after the
+  // dashboard has loaded once online. Its data is cached separately per student.
+  if (activePage === 'dashboard' && navigator.onLine && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.ready.then(function(registration) {
+      var worker = navigator.serviceWorker.controller || registration.active;
+      if (worker) worker.postMessage({ type:'CACHE_URLS', urls:['/portals/student/assignments.html'] });
+    }).catch(function(){});
+  }
 
   // Populate sidebar
   document.getElementById('stuSchoolName').textContent = school && school.name ? school.name : 'My School';

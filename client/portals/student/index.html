@@ -104,6 +104,22 @@
           studyLoadSection=`<section aria-labelledby="studyLoadTitle"><h3 class="stu-section-title" id="studyLoadTitle">My subjects</h3>${classSubjects.length?`<div class="stu-subject-grid">${classSubjects.map(subject=>`<article class="stu-subject-card"><strong>${escapeStudentHtml(subject.name)}</strong>${subject.code?`<small>${escapeStudentHtml(subject.code)}</small>`:''}</article>`).join('')}</div>`:'<div class="stu-notice">Your subjects have not been assigned to this class yet. Contact your school office.</div>'}</section>`;
         }
 
+        let assignmentSection='';
+        try{
+          const taskRows=await studentCachedQuery(ctx.session,'assignment-tasks',async()=>{
+            const{data,error}=await db.rpc('get_student_assignments',{p_portal_token:ctx.session.portal_token});
+            if(error)throw error;
+            if(!data?.ok)throw new Error(data?.error||'Could not load your assignments.');
+            return data.tasks||[];
+          });
+          const pending=taskRows.filter(task=>task.type!=='quiz'&&!task.submission);
+          const previews=taskRows.slice(0,3);
+          assignmentSection=`<section aria-labelledby="assignmentSummaryTitle"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><h3 class="stu-section-title" id="assignmentSummaryTitle" style="margin:0;">Assignments & Tests</h3><a class="btn btn--secondary btn--sm" href="assignments.html">View all</a></div>${pending.length?`<div class="stu-notice" style="margin-top:10px;"><strong>${pending.length} assignment${pending.length===1?'':'s'} need your response.</strong> Check the instructions and due dates.</div>`:''}${previews.length?`<div class="stu-subject-grid" style="margin-top:10px;">${previews.map(task=>`<a class="stu-subject-card" href="assignments.html" style="color:inherit;text-decoration:none;"><strong>${escapeStudentHtml(task.title)}</strong><small>${escapeStudentHtml(task.type==='quiz'?'Test / Quiz':task.type==='homework'?'Homework':'Assignment')}${task.subject_name?` · ${escapeStudentHtml(task.subject_name)}`:''}${task.due_date?` · Due ${escapeStudentHtml(task.due_date)}`:''}${task.type==='quiz'?' · Test instructions':task.submission?' · Submitted':' · Awaiting your work'}</small></a>`).join('')}</div>`:'<div class="stu-notice" style="margin-top:10px;">No assignments or tests have been sent to your class this term.</div>'}</section>`;
+        }catch(error){
+          console.warn('[Student dashboard] Assignment summary unavailable:',error);
+          assignmentSection=`<section><h3 class="stu-section-title">Assignments & Tests</h3><div class="stu-notice">Assignment information is temporarily unavailable. <a href="assignments.html">Open assignments</a> to try again.</div></section>`;
+        }
+
         document.getElementById('pageBody').innerHTML=`
           <div class="stu-home">
             <section class="stu-welcome" aria-label="Student welcome">
@@ -124,6 +140,7 @@
             ${placementNotice}${termNotice}
 
             ${studyLoadSection}
+            ${assignmentSection}
 
             <section aria-labelledby="studentTasksTitle">
               <h3 class="stu-section-title" id="studentTasksTitle">What would you like to do?</h3>

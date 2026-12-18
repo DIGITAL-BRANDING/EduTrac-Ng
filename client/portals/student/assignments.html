@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a6e3f">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icons/icon-96.png" type="image/png">
+  <title>Assignments & Tests · EduTrac NG</title>
+  <link rel="stylesheet" href="../../assets/css/global.css">
+  <style>
+    .tasks-page{max-width:1000px;margin:0 auto;display:grid;gap:16px;}
+    .tasks-hero{padding:20px 22px;border-radius:16px;color:#fff;background:linear-gradient(120deg,#064e3b,#0a6e3f 62%,#15803d);}
+    .tasks-hero h2{font-size:1.2rem;margin:0 0 6px;}
+    .tasks-hero p{font-size:.88rem;color:#e4f3ea;margin:0;line-height:1.55;}
+    .tasks-filters{display:flex;gap:8px;flex-wrap:wrap;}
+    .tasks-filter{border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--ink-2);padding:8px 13px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;}
+    .tasks-filter.active{background:var(--primary);border-color:var(--primary);color:#fff;}
+    .task-card{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:17px;box-shadow:0 3px 12px rgba(15,23,42,.035);}
+    .task-head{display:flex;align-items:flex-start;gap:12px;}
+    .task-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:var(--primary-light);font-size:1.2rem;flex:none;}
+    .task-main{min-width:0;flex:1;}
+    .task-title{font-size:.98rem;font-weight:800;color:var(--ink);margin:0;}
+    .task-meta{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:7px;font-size:.76rem;color:var(--ink-3);}
+    .task-chip{display:inline-flex;border-radius:999px;padding:3px 9px;background:var(--surface-2);font-weight:700;}
+    .task-chip--due{background:#fff7ed;color:#9a3412;}
+    .task-chip--late{background:#fee2e2;color:#991b1b;}
+    .task-chip--done{background:#dcfce7;color:#166534;}
+    .task-description{margin:12px 0 0;color:var(--ink-2);font-size:.88rem;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;}
+    .task-submission{margin-top:14px;padding:13px;border-radius:11px;background:var(--surface-2);font-size:.82rem;line-height:1.5;}
+    .task-answer{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:5px;}
+    .task-form{margin-top:15px;padding-top:14px;border-top:1px solid var(--border);}
+    .task-form textarea,.task-form input{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--ink);padding:11px 12px;font:inherit;font-size:.86rem;}
+    .task-form textarea{min-height:120px;resize:vertical;}
+    .task-form label{display:block;font-size:.78rem;font-weight:700;color:var(--ink-2);margin:10px 0 5px;}
+    .task-form__actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px;}
+    .task-status{font-size:.82rem;margin-top:9px;line-height:1.45;}
+    .task-empty{padding:34px 18px;text-align:center;color:var(--ink-3);}
+    @media(max-width:600px){.tasks-hero{padding:17px}.task-card{padding:14px}.task-form__actions .btn{flex:1;min-height:42px;}}
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
+  <script src="../../js/config.js"></script>
+  <script src="../../js/supabase.js"></script>
+  <script src="layout.js"></script>
+  <script>
+    const escTask=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    let taskContext=null;
+    let taskRows=[];
+    let activeFilter='all';
+    let openTaskId=null;
+
+    (async()=>{
+      try{
+        taskContext=await initStudentLayout('assignments','Assignments & Tests');
+        if(!taskContext)return;
+        taskRows=await studentCachedQuery(taskContext.session,'assignment-tasks',async()=>{
+          const{data,error}=await db.rpc('get_student_assignments',{p_portal_token:taskContext.session.portal_token});
+          if(error)throw error;
+          if(!data?.ok)throw new Error(data?.error||'Could not load assignments.');
+          return data.tasks||[];
+        });
+        renderTaskPage();
+      }catch(error){
+        console.error('[Student assignments] Could not load tasks:',error);
+        const target=document.getElementById('pageBody')||document.getElementById('app');
+        if(target)target.innerHTML=`<div class="card" style="max-width:650px;margin:20px auto;padding:22px;"><h2>Assignments are unavailable</h2><p style="color:var(--ink-3);">${escTask(error.message||'Please try again when you are online.')}</p><button class="btn btn--primary" onclick="location.reload()">Try again</button></div>`;
+      }
+    })();
+
+    function taskTypeLabel(type){return type==='homework'?'Homework':type==='quiz'?'Test / Quiz':'Assignment';}
+    function taskIcon(type){return type==='quiz'?'📝':type==='homework'?'📚':'✍️';}
+    function taskDate(value){if(!value)return '';const date=new Date(value+'T12:00:00');return Number.isNaN(date.getTime())?value:date.toLocaleDateString('en-NG',{weekday:'short',day:'numeric',month:'short',year:'numeric'});}
+    function isLate(task){return task.due_date&&task.due_date<new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Lagos'});}
+    function visibleTasks(){return taskRows.filter(task=>activeFilter==='all'||task.type===activeFilter);}
+
+    function renderTaskPage(){
+      const pending=taskRows.filter(task=>task.type!=='quiz'&&!task.submission).length;
+      const open=visibleTasks();
+      const offline=!navigator.onLine;
+      document.getElementById('pageBody').innerHTML=`
+        <div class="tasks-page">
+          <section class="tasks-hero"><h2>Your assignments, homework and tests</h2><p>Read your teacher’s instructions, check due dates, and submit assignment or homework answers here. Your drafts stay on this device while offline; submissions need an internet connection.</p></section>
+          ${offline?'<div class="task-card" role="status">Offline mode: saved tasks are available to read. You can draft answers, but submit when you reconnect.</div>':''}
+          <div class="tasks-filters" aria-label="Filter assignments">
+            ${[['all','All tasks'],['assignment','Assignments'],['homework','Homework'],['quiz','Tests']].map(([key,label])=>`<button class="tasks-filter ${activeFilter===key?'active':''}" onclick="setTaskFilter('${key}')">${label}${key==='all'?` · ${taskRows.length}`:''}</button>`).join('')}
+          </div>
+          ${taskRows.length?`<div class="task-card" style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;"><strong>${pending} assignment${pending===1?'':'s'} waiting for your response</strong><span style="font-size:.8rem;color:var(--ink-3);">${taskRows.length} task${taskRows.length===1?'':'s'} this term</span></div>`:''}
+          <div style="display:grid;gap:12px;">${open.map(renderTask).join('')||`<div class="task-card task-empty"><div style="font-size:2rem;">📭</div><strong>${taskRows.length?'No tasks in this filter':'No assignments or tests have been sent to your class yet.'}</strong><div style="margin-top:6px;">New work your teacher posts for your class will appear here.</div></div>`}</div>
+        </div>`;
+      document.querySelectorAll('[data-task-answer]').forEach(textarea=>{
+        const task=taskRows.find(row=>row.id===textarea.dataset.taskAnswer);
+        textarea.value=loadDraft(textarea.dataset.taskAnswer)?.answer??task?.submission?.answer??'';
+        textarea.addEventListener('input',()=>saveDraft(textarea.dataset.taskAnswer));
+      });
+      document.querySelectorAll('[data-task-link]').forEach(input=>{
+        const task=taskRows.find(row=>row.id===input.dataset.taskLink);
+        input.value=loadDraft(input.dataset.taskLink)?.link??task?.submission?.submission_link??'';
+        input.addEventListener('input',()=>saveDraft(input.dataset.taskLink));
+      });
+    }
+
+    function renderTask(task){
+      const type=taskTypeLabel(task.type);
+      const late=isLate(task);
+      const submittable=task.type==='assignment'||task.type==='homework';
+      const alreadySubmitted=Boolean(task.submission);
+      const draft=loadDraft(task.id)||{};
+      const formOpen=openTaskId===task.id;
+      let status='';
+      if(alreadySubmitted){
+        status=`<span class="task-chip task-chip--done">${task.submission.status==='late'?'Submitted late':'Submitted'}</span><span class="task-chip">Attempt ${task.submission.attempt_count||1}</span>`;
+      }else if(late){status='<span class="task-chip task-chip--late">Past due · late submission allowed</span>';}
+      else if(task.due_date){status='<span class="task-chip task-chip--due">Due '+escTask(taskDate(task.due_date))+'</span>';}
+      else{status='<span class="task-chip">No due date</span>';}
+      const submission=alreadySubmitted?`<div class="task-submission"><strong>Your latest submission</strong>${task.submission.submitted_at?` · ${escTask(new Date(task.submission.submitted_at).toLocaleString('en-NG'))}`:''}${task.submission.answer?`<div class="task-answer">${escTask(task.submission.answer)}</div>`:''}${task.submission.submission_link?`<div style="margin-top:6px;"><a href="${escTask(task.submission.submission_link)}" target="_blank" rel="noopener noreferrer">Open submitted work link</a></div>`:''}</div>`:'';
+      const form=formOpen&&submittable?`<form class="task-form" onsubmit="submitTask(event,'${task.id}')"><label for="task-answer-${task.id}">Your answer / work</label><textarea id="task-answer-${task.id}" data-task-answer="${task.id}" maxlength="10000" placeholder="Type your answer or explain how you completed the work…">${escTask(task.submission?.answer||draft.answer||'')}</textarea><label for="task-link-${task.id}">Optional link to your work</label><input id="task-link-${task.id}" data-task-link="${task.id}" type="url" maxlength="1000" placeholder="https://…" value="${escTask(task.submission?.submission_link||draft.link||'')}"><div class="task-form__actions"><button class="btn btn--primary" type="submit" ${navigator.onLine?'':'disabled'}>${alreadySubmitted?'Update submission':'Submit assignment'}</button><button class="btn btn--secondary" type="button" onclick="openTaskId=null;renderTaskPage()">Cancel</button></div><div id="task-status-${task.id}" class="task-status" aria-live="polite"></div></form>`:'';
+      const action=submittable?`<button class="btn ${alreadySubmitted?'btn--secondary':'btn--primary'} btn--sm" onclick="toggleTaskForm('${task.id}')">${alreadySubmitted?'Edit submission':formOpen?'Close form':'Write / submit work'}</button>`:`<span class="task-chip">Follow your teacher’s test instructions</span>`;
+      return `<article class="task-card"><div class="task-head"><div class="task-icon" aria-hidden="true">${taskIcon(task.type)}</div><div class="task-main"><h3 class="task-title">${escTask(task.title)}</h3><div class="task-meta"><span class="task-chip">${type}</span>${task.subject_name?`<span class="task-chip">${escTask(task.subject_name)}</span>`:''}${task.teacher_name?`<span>By ${escTask(task.teacher_name)}</span>`:''}${status}</div></div></div>${task.description?`<div class="task-description">${escTask(task.description)}</div>`:''}${submission}<div class="task-form__actions" style="margin-top:13px;">${action}</div>${form}</article>`;
+    }
+
+    function setTaskFilter(filter){activeFilter=filter;openTaskId=null;renderTaskPage();}
+    function toggleTaskForm(id){openTaskId=openTaskId===id?null:id;renderTaskPage();document.getElementById(`task-answer-${id}`)?.focus();}
+    function draftName(id){return `assignment-draft-${id}`;}
+    function loadDraft(id){try{return loadStudentCache(taskContext.session,draftName(id))||{};}catch{return {};}}
+    function saveDraft(id){const answer=document.querySelector(`[data-task-answer="${id}"]`)?.value||'';const link=document.querySelector(`[data-task-link="${id}"]`)?.value||'';saveStudentCache(taskContext.session,draftName(id),{answer,link,saved_at:Date.now()});}
+
+    async function submitTask(event,id){
+      event.preventDefault();
+      if(!navigator.onLine){saveDraft(id);setTaskStatus(id,'You are offline. Your draft is saved on this device; reconnect to submit.');return;}
+      const answer=document.querySelector(`[data-task-answer="${id}"]`)?.value.trim()||'';
+      const link=document.querySelector(`[data-task-link="${id}"]`)?.value.trim()||'';
+      if(!answer&&!link){setTaskStatus(id,'Write an answer or add a link before submitting.',true);return;}
+      const button=document.querySelector(`#task-status-${id}`)?.previousElementSibling?.querySelector('button[type="submit"]');
+      if(button){button.disabled=true;button.textContent='Submitting…';}
+      setTaskStatus(id,'Sending your work…');
+      try{
+        const{data,error}=await db.rpc('submit_student_assignment',{p_portal_token:taskContext.session.portal_token,p_activity_id:id,p_answer:answer,p_submission_link:link||null});
+        if(error)throw error;
+        if(!data?.ok)throw new Error(data?.error||'Your work could not be submitted.');
+        localStorage.removeItem(studentCacheKey(taskContext.session,draftName(id)));
+        const{data:refresh,error:refreshError}=await db.rpc('get_student_assignments',{p_portal_token:taskContext.session.portal_token});
+        if(refreshError)throw refreshError;
+        if(!refresh?.ok)throw new Error(refresh?.error||'Submission received, but the status could not refresh.');
+        taskRows=refresh.tasks||[];
+        saveStudentCache(taskContext.session,'assignment-tasks',taskRows);
+        renderTaskPage();
+      }catch(error){
+        setTaskStatus(id,error.message||'Submission failed. Your draft is still saved on this device.',true);
+        if(button){button.disabled=false;button.textContent='Submit assignment';}
+      }
+    }
+    function setTaskStatus(id,message,isError=false){const status=document.getElementById(`task-status-${id}`);if(status){status.textContent=message;status.style.color=isError?'#b91c1c':'var(--ink-3)';}}
+    window.addEventListener('online',()=>{if(taskContext)renderTaskPage();});
+  </script>
+  <script src="../../js/pwa-v2.1.js"></script>
+  <script src="../../assets/js/theme-switcher.js"></script>
+  <script src="../../js/assistant.js"></script>
+</body>
+</html>
