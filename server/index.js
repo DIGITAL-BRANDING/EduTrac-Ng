@@ -4,7 +4,7 @@ import dotenv from "dotenv";
 import crypto from "node:crypto";
 
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 
 import lessonRoute from "./routes/lesson.js";
 import aiChatRoute from "./routes/aiChat.js";
@@ -64,6 +64,8 @@ app.use(
     },
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
+    // Without this the browser hides Retry-After, so the UI can only guess the wait.
+    exposedHeaders: ["Retry-After", "RateLimit-Reset", "RateLimit-Remaining"],
     credentials: true
   })
 );
@@ -109,24 +111,61 @@ app.get("/ready", async (req, res) => {
 | RATE LIMITERS
 |--------------------------------------------------------------------------
 */
+// Who is making the request? A signed-in user gets their OWN bucket (hash of the bearer
+// token, never stored raw). Everyone else is keyed by IP. This matters in Nigeria: a school's
+// Wi-Fi, or a mobile carrier (CGNAT), puts many different people behind ONE public IP, so
+// IP-only limits make colleagues block each other.
+// The token is not verified here, so a rotating fake token could dodge the per-user limit;
+// that is why the (higher) per-IP limiter below stays as a backstop.
+const identityKey = (req) => {
+  const m = /^Bearer\s+(.{20,})$/i.exec(req.headers.authorization || "");
+  return m
+    ? "u:" + crypto.createHash("sha256").update(m[1]).digest("hex").slice(0, 32)
+    : "ip:" + ipKeyGenerator(req.ip);
+};
+
+const envInt = (name, fallback) => {
+  const n = Number.parseInt(process.env[name] || "", 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
+// Backstop for the whole API: per IP, generous enough for a school sharing one connection.
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 1000,
-  message: { success: false, message: "Too many API requests. Please try again later." },
+  max: envInt("RATE_LIMIT_IP_MAX", 3000),
+  message: { success: false, message: "Too many API requests from this network. Please try again later." },
   standardHeaders: true,
   legacyHeaders: false
 });
 
+// Per signed-in user across the whole API.
+const userLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: envInt("RATE_LIMIT_USER_MAX", 600),
+  keyGenerator: identityKey,
+  message: { success: false, message: "Too many requests. Please slow down and try again shortly." },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+// IMPORTANT: the three limiters below are mounted on their OWN path only (see below).
+// Mounting them on "/api" would count every API call, e.g. payroll, against them.
 const aiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 100,
-  message: { success: false, message: "AI request limit exceeded. Please wait before trying again." }
+  keyGenerator: identityKey,
+  message: { success: false, message: "AI request limit exceeded. Please wait before trying again." },
+  standardHeaders: true,
+  legacyHeaders: false
 });
 
 const passwordResetLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 3,
-  message: { success: false, message: "Too many password reset attempts. Try again later." }
+  max: 10,
+  keyGenerator: identityKey,
+  message: { success: false, message: "Too many password reset attempts. Try again later." },
+  standardHeaders: true,
+  legacyHeaders: false
 });
 
 const accountInviteLimiter = rateLimit({
@@ -146,13 +185,15 @@ const publicTrackingLimiter = rateLimit({
 });
 
 // ── Apply Global Limiter to all /api Routes ───────────────────────
-app.use("/api", globalLimiter);
+app.use("/api", globalLimiter, userLimiter);
 
 // ── API Routes ────────────────────────────────────────────────────
 app.use("/api", lessonRoute);
-app.use("/api", aiLimiter, aiChatRoute);
+app.use("/api/ai-chat", aiLimiter);
+app.use("/api", aiChatRoute);
 app.use("/api", provisionRoute);
-app.use("/api", passwordResetLimiter, resetPasswordRoute);
+app.use("/api/reset-staff-password", passwordResetLimiter);
+app.use("/api", resetPasswordRoute);
 app.use("/api/create-staff", accountInviteLimiter);
 app.use("/api/create-platform-user", accountInviteLimiter);
 app.use("/api/create-school-admin", accountInviteLimiter);
