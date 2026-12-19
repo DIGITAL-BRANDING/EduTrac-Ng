@@ -138,6 +138,8 @@ const _ADMIN_GROUPS = [
     children:[
       { id:'fees',         icon:_SVG.money,   label:'Fee Management', href:'fees.html' },
       { id:'payments',     icon:_SVG.payment, label:'Payments',       href:'payments.html' },
+      { id:'payroll',      icon:_SVG.payment, label:'Staff Payroll',  href:'/portals/bursary/payroll.html' },
+      { id:'payslips',     icon:_SVG.staff,   label:'My Payslips',    href:'/portals/staff/payslips.html' },
       { id:'scratch-cards',icon:_SVG.scratch, label:'Scratch Cards',  href:'scratch-cards.html' },
     ]
   },

@@ -63,11 +63,11 @@
         const classLabel=[levelName,className].filter(Boolean).join(' · ');
         const showResults=dashSettings?Boolean(dashSettings.student_see_results):true;
         const showAttendance=dashSettings?Boolean(dashSettings.student_see_attendance):true;
-        const showFees=dashSettings?Boolean(dashSettings.student_see_fees):true;
+        const showFees=dashSettings?.student_see_fees !== false;
         const actions=[
           showResults?{href:'results.html',icon:'📊',title:labels.results,detail:'Open your report card and choose a period.'}:null,
           showAttendance?{href:'attendance.html',icon:'📅',title:'Attendance',detail:'Review your attendance record by term.'}:null,
-          showFees?{href:'fees.html',icon:'💳',title:labels.fees,detail:'See fee items and payments recorded for you.'}:null,
+          showFees?{href:'fees.html',icon:'💳',title:'Pay & view fees',detail:'Check your balance, pay school fees and view receipts.'}:null,
           {href:'notifications.html',icon:'🔔',title:'Notifications',detail:'Read school updates and messages.'},
           {href:'profile.html',icon:'👤',title:'My profile',detail:'Check the personal details on your account.'},
         ].filter(Boolean);

@@ -191,7 +191,7 @@ function renderStudentLayout(activePage, pageTitle, unreadCount, options) {
     { id: 'assignments',   icon: '&#128221;', label: 'Assignments & Tests', href: 'assignments.html' },
     { id: 'results',       icon: '&#128202;', label: labels.results,  href: 'results.html' },
     { id: 'attendance',    icon: '&#128203;', label: 'Attendance',    href: 'attendance.html' },
-    { id: 'fees',          icon: '&#128176;', label: labels.fees,     href: 'fees.html' },
+    { id: 'fees',          icon: '&#128176;', label: 'Fees & payments', href: 'fees.html' },
     { id: 'notifications', icon: '&#128276;', label: 'Notifications', href: 'notifications.html' },
     { id: 'profile',       icon: '&#128100;', label: 'Profile',       href: 'profile.html' },
   ];
@@ -361,7 +361,7 @@ async function initStudentLayout(activePage, pageTitle) {
 
   // Apply dashboard visibility settings
   if (dash_settings) {
-    if (!dash_settings.student_see_fees)
+    if (dash_settings.student_see_fees === false)
       document.querySelectorAll('a[href="fees.html"]').forEach(function(el) { el.style.display = 'none'; });
     if (!dash_settings.student_see_attendance)
       document.querySelectorAll('a[href="attendance.html"]').forEach(function(el) { el.style.display = 'none'; });
