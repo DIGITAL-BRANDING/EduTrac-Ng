@@ -106,7 +106,7 @@ let currentFilter = { q: '', role: '', school: '', status: '' };
   // Fetch schools and users
   const [schoolsRes, usersRes] = await Promise.all([
     db.from('schools').select('id, name').order('name'),
-    db.from('users').select('*, schools(name)').order('created_at', { ascending: false }),
+    db.from('users').select('*, schools!users_school_id_fkey(name)').order('created_at', { ascending: false }),
   ]);
 
   (schoolsRes.data || []).forEach(s => { schoolMap[s.id] = s.name; });

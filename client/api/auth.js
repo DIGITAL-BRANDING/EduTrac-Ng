@@ -108,7 +108,7 @@ async function authGuard(allowedRoles = null) {
 
   try {
     const { data, error } = await db.from('users')
-      .select('*, schools(*)')
+      .select('*, schools!users_school_id_fkey(*)')
       .eq('id', session.user.id)
       .single();
 
@@ -186,7 +186,7 @@ async function redirectIfLoggedIn() {
   if (navigator.onLine) {
     try {
       const { data } = await db.from('users')
-        .select('*, schools(*)')
+        .select('*, schools!users_school_id_fkey(*)')
         .eq('id', session.user.id)
         .single();
       if (data) {
@@ -365,7 +365,7 @@ function _showOfflineBanner() {
       const session = await db.auth.getSession().then(r => r.data.session);
       if (session) {
         const { data } = await db.from('users')
-          .select('*, schools(*)')
+          .select('*, schools!users_school_id_fkey(*)')
           .eq('id', session.user.id)
           .single();
         if (data) _saveProfileCache(data);

@@ -63,23 +63,56 @@ async function publicApiRequest(path, body = {}) {
   return result;
 }
 
+// Loads the signed-in user's profile + school. Never swallows the reason for a failure:
+//  - embed (schools(*)) failing must not block login -> retry without the embed
+//  - "no row" and "query failed" are different problems and are reported differently
+async function _edutracFetchProfile(userId) {
+  // The FK hint is REQUIRED: users and schools are also linked through payroll_profiles and
+  // institution_staff_titles, so a bare `schools(*)` fails with PGRST201 (ambiguous relationship).
+  const first = await db.from('users').select('*, schools!users_school_id_fkey(*)').eq('id', userId).single();
+  if (!first.error && first.data) return { data: first.data };
+
+  const notFound = (e) => !!e && e.code === 'PGRST116' && /\b0 rows\b/.test(String(e.details || ''));
+  if (notFound(first.error)) return { error: first.error, kind: 'not_found' };
+
+  // Retry WITHOUT the embed (ambiguous relationship, schools RLS error, etc.)
+  const plain = await db.from('users').select('*').eq('id', userId).single();
+  if (!plain.error && plain.data) {
+    let school = null;
+    if (plain.data.school_id) {
+      const s = await db.from('schools').select('*').eq('id', plain.data.school_id).maybeSingle();
+      if (!s.error) school = s.data || null;
+    }
+    console.warn('[AUTH] Profile loaded without the schools embed. Embed error was:', first.error);
+    return { data: { ...plain.data, schools: school } };
+  }
+  const err = plain.error || first.error;
+  return { error: err, kind: notFound(err) ? 'not_found' : 'query_failed' };
+}
+
+function _edutracRememberProfileError(kind, err) {
+  window.__EDUTRAC_LAST_PROFILE_ERROR = kind
+    ? { kind, code: err && err.code, message: err && err.message, details: err && err.details }
+    : null;
+  if (kind) console.error('[AUTH] Could not load profile:', window.__EDUTRAC_LAST_PROFILE_ERROR);
+}
+
 async function getCurrentUser() {
   const session = await getSession();
   if (!session) return null;
 
   if (navigator.onLine) {
     try {
-      const { data, error } = await db.from('users')
-        .select('*, schools(*)')
-        .eq('id', session.user.id)
-        .single();
-      if (!error && data) {
+      const r = await _edutracFetchProfile(session.user.id);
+      if (r.data) {
+        _edutracRememberProfileError(null);
         try {
-          localStorage.setItem('et_user_profile', JSON.stringify(data));
+          localStorage.setItem('et_user_profile', JSON.stringify(r.data));
           localStorage.setItem('et_user_profile_verified_at', String(Date.now()));
         } catch {}
-        return data;
+        return r.data;
       }
+      _edutracRememberProfileError(r.kind, r.error);
     } catch (error) {
       console.warn('[AUTH] Profile refresh failed; checking this device cache:', error?.message);
     }

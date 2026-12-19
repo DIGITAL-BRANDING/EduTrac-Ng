@@ -587,7 +587,13 @@
         await EduOfflineStore.migrateLegacyPendingQueues().catch(() => {});
         await EduOfflineStore.clearSnapshots({ preservePending: true }).catch(() => {});
         const user = await getCurrentUser();
-        if (!user) throw new Error('Account not found. Contact your school admin.');
+        if (!user) {
+          const pe = window.__EDUTRAC_LAST_PROFILE_ERROR;
+          if (pe && pe.kind === 'query_failed') {
+            throw new Error('You were signed in, but your profile could not be loaded' + (pe.code ? ' (error ' + pe.code + ')' : '') + '. Please try again, and contact support if it continues.');
+          }
+          throw new Error('Account not found. Contact your school admin.');
+        }
         if (!user.is_active) throw new Error('Your account is deactivated. Contact your school admin.');
         if (schoolLoginContext && user.school_id !== schoolLoginContext.id) throw new Error(`This account does not belong to ${schoolLoginContext.name}.`);
         if (document.getElementById('enableOfflineAccess').checked) {

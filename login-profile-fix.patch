@@ -1,0 +1,297 @@
+diff --git a/client/api/auth.js b/client/api/auth.js
+index 271dff9..41d0789 100644
+--- a/client/api/auth.js
++++ b/client/api/auth.js
+@@ -108,7 +108,7 @@ async function authGuard(allowedRoles = null) {
+ 
+   try {
+     const { data, error } = await db.from('users')
+-      .select('*, schools(*)')
++      .select('*, schools!users_school_id_fkey(*)')
+       .eq('id', session.user.id)
+       .single();
+ 
+@@ -186,7 +186,7 @@ async function redirectIfLoggedIn() {
+   if (navigator.onLine) {
+     try {
+       const { data } = await db.from('users')
+-        .select('*, schools(*)')
++        .select('*, schools!users_school_id_fkey(*)')
+         .eq('id', session.user.id)
+         .single();
+       if (data) {
+@@ -365,7 +365,7 @@ function _showOfflineBanner() {
+       const session = await db.auth.getSession().then(r => r.data.session);
+       if (session) {
+         const { data } = await db.from('users')
+-          .select('*, schools(*)')
++          .select('*, schools!users_school_id_fkey(*)')
+           .eq('id', session.user.id)
+           .single();
+         if (data) _saveProfileCache(data);
+diff --git a/client/api/database.js b/client/api/database.js
+index fc404b7..710ca91 100644
+--- a/client/api/database.js
++++ b/client/api/database.js
+@@ -111,6 +111,40 @@ async function getSession() {
+   return session;
+ }
+ 
++// Loads the signed-in user's profile + school. Never swallows the reason for a failure:
++//  - embed (schools(*)) failing must not block login -> retry without the embed
++//  - "no row" and "query failed" are different problems and are reported differently
++async function _edutracFetchProfile(userId) {
++  // The FK hint is REQUIRED: users and schools are also linked through payroll_profiles and
++  // institution_staff_titles, so a bare `schools(*)` fails with PGRST201 (ambiguous relationship).
++  const first = await db.from('users').select('*, schools!users_school_id_fkey(*)').eq('id', userId).single();
++  if (!first.error && first.data) return { data: first.data };
++
++  const notFound = (e) => !!e && e.code === 'PGRST116' && /\b0 rows\b/.test(String(e.details || ''));
++  if (notFound(first.error)) return { error: first.error, kind: 'not_found' };
++
++  // Retry WITHOUT the embed (ambiguous relationship, schools RLS error, etc.)
++  const plain = await db.from('users').select('*').eq('id', userId).single();
++  if (!plain.error && plain.data) {
++    let school = null;
++    if (plain.data.school_id) {
++      const s = await db.from('schools').select('*').eq('id', plain.data.school_id).maybeSingle();
++      if (!s.error) school = s.data || null;
++    }
++    console.warn('[AUTH] Profile loaded without the schools embed. Embed error was:', first.error);
++    return { data: { ...plain.data, schools: school } };
++  }
++  const err = plain.error || first.error;
++  return { error: err, kind: notFound(err) ? 'not_found' : 'query_failed' };
++}
++
++function _edutracRememberProfileError(kind, err) {
++  window.__EDUTRAC_LAST_PROFILE_ERROR = kind
++    ? { kind, code: err && err.code, message: err && err.message, details: err && err.details }
++    : null;
++  if (kind) console.error('[AUTH] Could not load profile:', window.__EDUTRAC_LAST_PROFILE_ERROR);
++}
++
+ async function getCurrentUser() {
+   const session = await getSession();
+   if (!session) return null;
+@@ -118,18 +152,17 @@ async function getCurrentUser() {
+   // Online: fetch fresh from Supabase and refresh cache
+   if (navigator.onLine) {
+     try {
+-      const { data } = await db.from('users')
+-        .select('*, schools(*)')
+-        .eq('id', session.user.id)
+-        .single();
+-      if (data) {
++      const r = await _edutracFetchProfile(session.user.id);
++      if (r.data) {
++        _edutracRememberProfileError(null);
+         // Keep et_user_profile cache in sync so authGuard and getCurrentUser agree
+         try {
+-          localStorage.setItem('et_user_profile', JSON.stringify(data));
++          localStorage.setItem('et_user_profile', JSON.stringify(r.data));
+           localStorage.setItem('et_user_profile_verified_at', String(Date.now()));
+         } catch {}
+-        return data;
++        return r.data;
+       }
++      _edutracRememberProfileError(r.kind, r.error);
+     } catch {
+       // Network failed despite navigator.onLine — fall through to cache
+     }
+@@ -496,7 +529,7 @@ window.normaliseSchoolType = function(type) {
+ };
+ window.getSchoolCtxType = function(ctx) {
+   // Supabase's relational join names this 'schools' (plural) — see the
+-  // .select('*, schools(*)') calls in api/auth.js that produce the real
++  // users queries in api/auth.js that embed the school and produce the real
+   // user object. A singular '.school' here would always be undefined,
+   // silently making every school register as the 'o_level' fallback
+   // regardless of what they actually selected at registration.
+diff --git a/client/js/supabase.js b/client/js/supabase.js
+index 92ba2cd..768c6ed 100644
+--- a/client/js/supabase.js
++++ b/client/js/supabase.js
+@@ -63,23 +63,56 @@ async function publicApiRequest(path, body = {}) {
+   return result;
+ }
+ 
++// Loads the signed-in user's profile + school. Never swallows the reason for a failure:
++//  - embed (schools(*)) failing must not block login -> retry without the embed
++//  - "no row" and "query failed" are different problems and are reported differently
++async function _edutracFetchProfile(userId) {
++  // The FK hint is REQUIRED: users and schools are also linked through payroll_profiles and
++  // institution_staff_titles, so a bare `schools(*)` fails with PGRST201 (ambiguous relationship).
++  const first = await db.from('users').select('*, schools!users_school_id_fkey(*)').eq('id', userId).single();
++  if (!first.error && first.data) return { data: first.data };
++
++  const notFound = (e) => !!e && e.code === 'PGRST116' && /\b0 rows\b/.test(String(e.details || ''));
++  if (notFound(first.error)) return { error: first.error, kind: 'not_found' };
++
++  // Retry WITHOUT the embed (ambiguous relationship, schools RLS error, etc.)
++  const plain = await db.from('users').select('*').eq('id', userId).single();
++  if (!plain.error && plain.data) {
++    let school = null;
++    if (plain.data.school_id) {
++      const s = await db.from('schools').select('*').eq('id', plain.data.school_id).maybeSingle();
++      if (!s.error) school = s.data || null;
++    }
++    console.warn('[AUTH] Profile loaded without the schools embed. Embed error was:', first.error);
++    return { data: { ...plain.data, schools: school } };
++  }
++  const err = plain.error || first.error;
++  return { error: err, kind: notFound(err) ? 'not_found' : 'query_failed' };
++}
++
++function _edutracRememberProfileError(kind, err) {
++  window.__EDUTRAC_LAST_PROFILE_ERROR = kind
++    ? { kind, code: err && err.code, message: err && err.message, details: err && err.details }
++    : null;
++  if (kind) console.error('[AUTH] Could not load profile:', window.__EDUTRAC_LAST_PROFILE_ERROR);
++}
++
+ async function getCurrentUser() {
+   const session = await getSession();
+   if (!session) return null;
+ 
+   if (navigator.onLine) {
+     try {
+-      const { data, error } = await db.from('users')
+-        .select('*, schools(*)')
+-        .eq('id', session.user.id)
+-        .single();
+-      if (!error && data) {
++      const r = await _edutracFetchProfile(session.user.id);
++      if (r.data) {
++        _edutracRememberProfileError(null);
+         try {
+-          localStorage.setItem('et_user_profile', JSON.stringify(data));
++          localStorage.setItem('et_user_profile', JSON.stringify(r.data));
+           localStorage.setItem('et_user_profile_verified_at', String(Date.now()));
+         } catch {}
+-        return data;
++        return r.data;
+       }
++      _edutracRememberProfileError(r.kind, r.error);
+     } catch (error) {
+       console.warn('[AUTH] Profile refresh failed; checking this device cache:', error?.message);
+     }
+diff --git a/client/login.html b/client/login.html
+index 94d0047..f7834f6 100644
+--- a/client/login.html
++++ b/client/login.html
+@@ -587,7 +587,13 @@
+         await EduOfflineStore.migrateLegacyPendingQueues().catch(() => {});
+         await EduOfflineStore.clearSnapshots({ preservePending: true }).catch(() => {});
+         const user = await getCurrentUser();
+-        if (!user) throw new Error('Account not found. Contact your school admin.');
++        if (!user) {
++          const pe = window.__EDUTRAC_LAST_PROFILE_ERROR;
++          if (pe && pe.kind === 'query_failed') {
++            throw new Error('You were signed in, but your profile could not be loaded' + (pe.code ? ' (error ' + pe.code + ')' : '') + '. Please try again, and contact support if it continues.');
++          }
++          throw new Error('Account not found. Contact your school admin.');
++        }
+         if (!user.is_active) throw new Error('Your account is deactivated. Contact your school admin.');
+         if (schoolLoginContext && user.school_id !== schoolLoginContext.id) throw new Error(`This account does not belong to ${schoolLoginContext.name}.`);
+         if (document.getElementById('enableOfflineAccess').checked) {
+diff --git a/client/saas-console/users.html b/client/saas-console/users.html
+index 2b858f3..d6d6081 100644
+--- a/client/saas-console/users.html
++++ b/client/saas-console/users.html
+@@ -106,7 +106,7 @@ let currentFilter = { q: '', role: '', school: '', status: '' };
+   // Fetch schools and users
+   const [schoolsRes, usersRes] = await Promise.all([
+     db.from('schools').select('id, name').order('name'),
+-    db.from('users').select('*, schools(name)').order('created_at', { ascending: false }),
++    db.from('users').select('*, schools!users_school_id_fkey(name)').order('created_at', { ascending: false }),
+   ]);
+ 
+   (schoolsRes.data || []).forEach(s => { schoolMap[s.id] = s.name; });
+diff --git a/client/tests/profile-loader.test.js b/client/tests/profile-loader.test.js
+new file mode 100644
+index 0000000..7026ff5
+--- /dev/null
++++ b/client/tests/profile-loader.test.js
+@@ -0,0 +1,81 @@
++// Run:  node client/tests/profile-loader.test.js
++// Loads the REAL js/supabase.js and api/database.js in a sandbox with a fake Supabase client
++// and checks how getCurrentUser() behaves when the profile query succeeds / fails.
++const vm = require('vm'), fs = require('fs'), path = require('path'), assert = require('assert');
++
++const ROW = { id: 'u1', role: 'teacher', school_id: 's1', is_active: true };
++const SCHOOL = { id: 's1', name: 'Test School' };
++const err = (code, details, message = 'x') => ({ code, details, message });
++
++// scenario(table, cols, calls) -> {data, error}
++const SCENARIOS = {
++  'happy path (embed works)': (t, c) => ({ data: { ...ROW, schools: SCHOOL }, error: null }),
++  'embed breaks (PGRST201), plain works': (t, c) =>
++    t === 'users' && /schools[!(]/.test(c) ? { data: null, error: err('PGRST201', 'ambiguous relationship') }
++    : t === 'users' ? { data: ROW, error: null } : { data: SCHOOL, error: null },
++  'embed breaks AND schools unreadable -> still logs in': (t, c) =>
++    t === 'users' && /schools[!(]/.test(c) ? { data: null, error: err('PGRST201', 'x') }
++    : t === 'users' ? { data: ROW, error: null } : { data: null, error: err('42501', 'permission denied') },
++  'zero rows (no profile / hidden by RLS)': () => ({ data: null, error: err('PGRST116', 'The result contains 0 rows') }),
++  'policy recursion (42P17) on every query': () => ({ data: null, error: err('42P17', 'infinite recursion detected in policy for relation "users"') }),
++  'duplicate rows (2) is NOT "not found"': () => ({ data: null, error: err('PGRST116', 'The result contains 2 rows') }),
++};
++const EXPECT = {
++  'happy path (embed works)':                         { user: true,  kind: null,          queries: 1, school: SCHOOL },
++  'embed breaks (PGRST201), plain works':             { user: true,  kind: null,          queries: 3, school: SCHOOL },
++  'embed breaks AND schools unreadable -> still logs in': { user: true, kind: null,        queries: 3, school: null },
++  'zero rows (no profile / hidden by RLS)':           { user: false, kind: 'not_found',   queries: 1 },
++  'policy recursion (42P17) on every query':          { user: false, kind: 'query_failed', queries: 2, code: '42P17' },
++  'duplicate rows (2) is NOT "not found"':            { user: false, kind: 'query_failed', queries: 2 },
++};
++
++async function run(file, name) {
++  for (const [label, handler] of Object.entries(SCENARIOS)) {
++    const calls = [];
++    const store = {};
++    const fakeDb = {
++      auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
++      from: (table) => { let cols = ''; const b = {
++        select: (c) => { cols = c; return b; }, eq: () => b,
++        single: async () => { calls.push(table); return handler(table, cols); },
++        maybeSingle: async () => { calls.push(table); return handler(table, cols); },
++      }; return b; },
++    };
++    const win = { supabase: { createClient: () => fakeDb }, __EDUTRAC_CONFIG__: { SUPABASE_URL: 'u', SUPABASE_ANON_KEY: 'k' },
++                  location: { pathname: '/login.html' }, addEventListener() {} };
++    const ctx = vm.createContext({ window: win, navigator: { onLine: true }, console: { ...console, error() {}, warn() {} },
++      localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } },
++      document: new Proxy({}, { get: () => () => ({ addEventListener() {}, style: {}, classList: { add() {}, remove() {} } }) }),
++      setTimeout, clearTimeout, URL, Date });
++    vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: name });
++    ctx.db = fakeDb;                                     // `db` is a top-level var in both files
++    const user = await vm.runInContext('getCurrentUser()', ctx);
++    const e = EXPECT[label], pe = win.__EDUTRAC_LAST_PROFILE_ERROR;
++    const ok = (!!user === e.user) && ((pe ? pe.kind : null) === e.kind) && calls.length === e.queries
++            && (e.school === undefined || JSON.stringify(user.schools) === JSON.stringify(e.school))
++            && (e.code === undefined || pe.code === e.code)
++            && (!user || store.et_user_profile);          // successful loads refresh the offline cache
++    console.log((ok ? 'PASS  ' : 'FAIL  ') + name.padEnd(18) + label + (ok ? '' : `   got user=${!!user} kind=${pe && pe.kind} queries=${calls.length}`));
++    if (!ok) process.exitCode = 1;
++  }
++}
++// Static guard: a bare `schools(...)` embed on the users table breaks (PGRST201) as soon as another
++// table links users and schools. These files query users, so they must use the FK hint.
++function staticGuard(root) {
++  let bad = 0;
++  for (const f of ['api/auth.js', 'api/database.js', 'js/supabase.js', 'saas-console/users.html']) {
++    const src = fs.readFileSync(path.join(root, f), 'utf8');
++    const m = src.match(/select\((['"`])[^'"`]*\bschools\(/g);
++    const ok = !m;
++    console.log((ok ? 'PASS  ' : 'FAIL  ') + f.padEnd(24) + 'no bare schools(...) embed on users' + (ok ? '' : '   ' + m.join(' | ')));
++    if (!ok) { bad++; process.exitCode = 1; }
++  }
++  return bad;
++}
++
++(async () => {
++  const root = path.join(__dirname, '..');
++  staticGuard(root);
++  await run(path.join(root, 'js/supabase.js'), 'js/supabase.js');
++  await run(path.join(root, 'api/database.js'), 'api/database.js');
++})();
