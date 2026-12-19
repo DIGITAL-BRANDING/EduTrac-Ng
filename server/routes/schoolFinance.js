@@ -185,19 +185,24 @@ router.post('/reconcile', handle(async req => {
   if (!checkout) fail(404, 'Checkout not found.');
   return reconcile(checkout);
 }));
-router.post('/pending', handle(async req => {
-  const user = await manager(req);
+async function pendingCheckouts(user) {
   const pending = await read(supabase.from('fee_checkout_sessions').select('reference,student_id,amount_kobo,created_at').eq('school_id', user.school_id).eq('state', 'pending').order('created_at', { ascending: false }).limit(100));
   return { pending };
-}));
-router.post('/unallocated', handle(async req => {
-  const user = await manager(req);
+}
+async function unallocatedPayments(user) {
   const [payments, terms, fees] = await Promise.all([
     read(supabase.from('payments').select('id,student_id,term_id,fee_type_id,amount_paid,paid_at,students(full_name)').eq('school_id', user.school_id).or('term_id.is.null,fee_type_id.is.null').order('paid_at', {ascending:false}).limit(100)),
     read(supabase.from('terms').select('id,name').eq('school_id', user.school_id).order('created_at', {ascending:false})),
     read(supabase.from('fee_types').select('id,name,term_id').eq('school_id', user.school_id).order('name')),
   ]);
   return { payments, terms, fees };
+}
+router.post('/pending', handle(async req => pendingCheckouts(await manager(req))));
+router.post('/unallocated', handle(async req => unallocatedPayments(await manager(req))));
+router.post('/reconciliation', handle(async req => {
+  const user = await manager(req);
+  const [pending, unallocated] = await Promise.all([pendingCheckouts(user), unallocatedPayments(user)]);
+  return { ...pending, ...unallocated };
 }));
 router.post('/allocate', handle(async req => {
   const user = await manager(req), paymentId = id(req.body?.payment_id), termId = id(req.body?.term_id), feeId = id(req.body?.fee_type_id);
@@ -226,6 +231,22 @@ function components(value) {
 }
 router.post('/payroll/overview', handle(async req => {
   const user = await manager(req);
+  const section = req.body?.section;
+  if (section === 'profiles') {
+    const [staff, profiles] = await Promise.all([
+      read(supabase.from('users').select('id,full_name,role,is_active').eq('school_id', user.school_id).order('full_name')),
+      read(supabase.from('payroll_profiles').select('*').eq('school_id', user.school_id)),
+    ]);
+    return { staff: staff.filter(s => s.is_active !== false && !['parent','student','saas_owner'].includes(s.role)), profiles };
+  }
+  if (section === 'runs') {
+    const [runs, items, school] = await Promise.all([
+      read(supabase.from('payroll_runs').select('*').eq('school_id', user.school_id).order('period', { ascending: false })),
+      read(supabase.from('payroll_items').select('*').eq('school_id', user.school_id)),
+      read(supabase.from('schools').select('name').eq('id', user.school_id).maybeSingle()),
+    ]);
+    return { school_name: school?.name, runs, items };
+  }
   const [staff, profiles, runs, items, school] = await Promise.all([
     read(supabase.from('users').select('id,full_name,role,is_active').eq('school_id', user.school_id).order('full_name')),
     read(supabase.from('payroll_profiles').select('*').eq('school_id', user.school_id)),

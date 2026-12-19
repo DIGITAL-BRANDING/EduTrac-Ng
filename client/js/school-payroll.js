@@ -1,63 +1,64 @@
 async function mountPayrollManagement() {
   const root = document.getElementById('pageBody');
-  root.innerHTML = '<div class="finance-wrap"><div class="finance-heading"><p>School finance</p><h1>Payroll</h1><span>Set salaries, prepare monthly payroll and record bank payments.</span></div><div id="payrollNotice" hidden></div><div class="finance-fields" id="payrollTabs"><button data-tab="profiles">Salary profiles</button><button class="secondary" data-tab="runs">Payroll runs</button><button class="secondary" data-tab="checkouts">Fee reconciliation</button></div><div id="payrollBody"></div></div>';
-  const body = document.getElementById('payrollBody'), notice = document.getElementById('payrollNotice');
-  let tab = 'profiles', data, loading = false, lastError, checkoutData, checkoutRequest, checkoutError;
+  root.innerHTML = '<div class="finance-wrap"><div class="finance-heading"><p>School finance</p><h1>Payroll</h1><span>Set salaries, prepare monthly payroll and record bank payments.</span></div><div id="payrollNotice" hidden></div><div class="finance-fields" id="payrollTabs"><button data-tab="profiles">Salary profiles</button><button class="secondary" data-tab="runs">Payroll runs</button><button class="secondary" data-tab="checkouts">Fee reconciliation</button><button class="secondary" type="button" id="payrollRefresh">Refresh</button></div><div id="payrollBody"></div></div>';
+  const body = document.getElementById('payrollBody'), notice = document.getElementById('payrollNotice'), refreshButton = document.getElementById('payrollRefresh');
+  let tab = 'profiles', data;
+  const cache = {}, requests = {}, errors = {}, messages = {}, writing = new Set();
   const call = (path, payload) => financeCall('/payroll/' + path, payload);
-  const notify = (message, error) => financeNotice(notice, message, error);
-  async function refresh() {
-    if (loading) return;
-    loading = true;
-    body.textContent = 'Loading…';
-    try {
-      data = await call('overview');
-      checkoutData = null;
-      checkoutError = null;
-      lastError = null;
-      await renderTab();
-    } catch (error) {
-      lastError = error;
-      body.textContent = 'Payroll could not be loaded. ';
-      body.append(financeRetryButton(error, () => { notify(''); refresh(); })); notify(error.message, true);
-    } finally { loading = false; }
+  function notify(message, error = false, section = tab) {
+    messages[section] = { message, error };
+    if (tab === section) financeNotice(notice, message, error);
   }
-  async function renderTab() {
-    if (tab === 'profiles') profiles();
-    if (tab === 'runs') runs();
-    if (tab === 'checkouts') {
-      if (checkoutError) {
-        showCheckoutError(checkoutError);
-        return;
-      }
-      body.textContent = 'Loading fee reconciliation…';
-      try { await checkouts(); }
-      catch (error) {
-        checkoutError = error;
-        if (tab !== 'checkouts') return;
-        showCheckoutError(error);
-      }
+  function draw(section) {
+    if (tab !== section) return;
+    refreshButton.disabled = !cache[section] || writing.has(section);
+    const message = messages[section];
+    financeNotice(notice, message?.message || '', message?.error || false);
+    if (errors[section]) {
+      const error = errors[section];
+      body.textContent = (section === 'checkouts' ? 'Fee reconciliation' : section === 'runs' ? 'Payroll runs' : 'Salary profiles') + ' could not be loaded. ';
+      body.append(financeRetryButton(error, () => { notify(''); refresh(section); }));
+      financeNotice(notice, error.message, true);
+      return;
     }
+    if (!cache[section]) { body.textContent = 'Loading…'; return; }
+    data = cache[section];
+    if (section === 'profiles') profiles();
+    if (section === 'runs') runs();
+    if (section === 'checkouts') checkouts();
   }
-  function showCheckoutError(error) {
-    body.textContent = 'Fee reconciliation could not be loaded. ';
-    body.append(financeRetryButton(error, () => { checkoutError = null; notify(''); renderTab(); }));
-    notify(error.message, true);
+  async function load(section = tab) {
+    if (cache[section] || errors[section]) { draw(section); return; }
+    draw(section);
+    if (!requests[section]) {
+      const request = section === 'checkouts' ? financeCall('/reconciliation') : call('overview', {section});
+      requests[section] = request.then(result => { cache[section] = result; })
+        .catch(error => { errors[section] = error; })
+        .finally(() => { delete requests[section]; });
+    }
+    await requests[section];
+    draw(section);
+  }
+  async function refresh(section = tab) {
+    delete cache[section];
+    delete errors[section];
+    if (tab === section) await load(section);
   }
   async function action(path, payload, message) {
-    try { await call(path, payload); notify(message); await refresh(); }
-    catch (error) { notify(error.message, true); }
+    const section = tab;
+    if (writing.has(section)) return;
+    writing.add(section); refreshButton.disabled = true;
+    try { await call(path, payload); notify(message, false, section); await refresh(section); }
+    catch (error) { notify(error.message, true, section); }
+    finally { writing.delete(section); if (tab === section) refreshButton.disabled = !cache[section]; }
   }
   document.querySelectorAll('#payrollTabs button').forEach(button => button.onclick = () => {
+    if (!button.dataset.tab || tab === button.dataset.tab) return;
     tab = button.dataset.tab;
-    document.querySelectorAll('#payrollTabs button').forEach(b => b.classList.toggle('secondary', b !== button));
-    notify('');
-    if (loading) return;
-    if (lastError) {
-      body.textContent = 'Payroll could not be loaded. ';
-      body.append(financeRetryButton(lastError, () => { notify(''); refresh(); }));
-      notify(lastError.message, true);
-    } else if (data) renderTab(); else refresh();
+    document.querySelectorAll('#payrollTabs button[data-tab]').forEach(b => b.classList.toggle('secondary', b !== button));
+    load();
   });
+  refreshButton.onclick = () => { if (cache[tab] && !writing.has(tab)) { notify(''); refresh(tab); } };
   function profiles() {
     body.innerHTML = '<h2>Staff salary profiles</h2><section class="finance-card"><p>Choose a staff member and enter the agreed monthly amounts. Use the deductions approved by your payroll office.</p>' +
       '<form id="profileForm"><div class="finance-fields"><label>Staff<select name="staff" required><option value="">Select staff</option>' +
@@ -98,6 +99,9 @@ async function mountPayrollManagement() {
     form.oninput = preview;
     form.onsubmit = async event => {
       event.preventDefault();
+      if (writing.has('profiles')) return;
+      writing.add('profiles'); refreshButton.disabled = true;
+      const profileData = cache.profiles;
       const button = form.querySelector('[type=submit]'), feedback = document.getElementById('profileFeedback');
       button.disabled = true; feedback.hidden = true;
       try {
@@ -105,14 +109,17 @@ async function mountPayrollManagement() {
           allowances:list(document.getElementById('allowances')), deductions:list(document.getElementById('deductions'))};
         await call('profile', profile);
         // The save succeeded. Update this page's copy without another overview request.
-        const index = data.profiles.findIndex(p => p.staff_id === profile.staff_id);
-        if (index < 0) data.profiles.push(profile); else data.profiles[index] = profile;
-        notify('Salary profile saved.');
+        const index = profileData.profiles.findIndex(p => p.staff_id === profile.staff_id);
+        if (index < 0) profileData.profiles.push(profile); else profileData.profiles[index] = profile;
+        notify('Salary profile saved.', false, 'profiles');
         if (tab === 'profiles') profiles();
       } catch (error) {
         feedback.textContent = error.message; feedback.className = 'finance-notice finance-error';
-        feedback.hidden = false; notify(error.message, true);
-      } finally { button.disabled = false; }
+        feedback.hidden = false; notify(error.message, true, 'profiles');
+      } finally {
+        writing.delete('profiles'); button.disabled = false;
+        if (tab === 'profiles') refreshButton.disabled = !cache.profiles;
+      }
     };
   }
   function runs() {
@@ -141,14 +148,8 @@ async function mountPayrollManagement() {
       if (reference?.trim()) action('record', {item_id:b.dataset.pay, reference}, 'Payment recorded.');
     });
   }
-  async function checkouts() {
-    if (!checkoutData && !checkoutRequest) {
-      checkoutRequest = Promise.all([financeCall('/pending'), financeCall('/unallocated')])
-        .then(result => { checkoutData = result; return result; })
-        .finally(() => { checkoutRequest = null; });
-    }
-    const [result, unallocated] = checkoutData || await checkoutRequest;
-    if (tab !== 'checkouts') return;
+  function checkouts() {
+    const unallocated = cache.checkouts, result = cache.checkouts;
     body.innerHTML = '<h2>Pending fee checkouts</h2><section class="finance-card"><p>Check a reference with Paystack when a payer closes the checkout before returning.</p>' +
       '<form id="reconcileForm" class="finance-fields"><label>Reference<input name="reference" required placeholder="EDU-…"></label><button>Check payment</button></form></section>' +
       '<section class="finance-card">' + (result.pending.length ? result.pending.map(p => '<div class="finance-row finance-line"><span>' + financeEscape(p.reference) + ' · ' + financeMoney(p.amount_kobo / 100) + '</span><button class="secondary" data-ref="' + financeEscape(p.reference) + '">Check</button></div>').join('') : '<p>No pending checkouts.</p>') + '</section>' +
@@ -157,11 +158,14 @@ async function mountPayrollManagement() {
         '<label>Period<select name="term" required><option value="">Select period</option>' + unallocated.terms.map(t => '<option value="' + financeEscape(t.id) + '"' + (p.term_id === t.id ? ' selected' : '') + '>' + financeEscape(t.name) + '</option>').join('') + '</select></label>' +
         '<label>Fee<select name="fee" required></select></label><button>Allocate</button></form>').join('') : '<p>No unallocated payments.</p>') + '</section>';
     async function check(reference) {
+      if (writing.has('checkouts')) return;
+      writing.add('checkouts'); refreshButton.disabled = true;
       try {
         const r = await financeCall('/reconcile', {reference});
-        notify(r.state === 'paid' ? 'Payment confirmed and recorded.' : 'Payment is still pending.');
-        await refresh();
-      } catch (error) { notify(error.message, true); }
+        notify(r.state === 'paid' ? 'Payment confirmed and recorded.' : 'Payment is still pending.', false, 'checkouts');
+        await refresh('checkouts');
+      } catch (error) { notify(error.message, true, 'checkouts'); }
+      finally { writing.delete('checkouts'); if (tab === 'checkouts') refreshButton.disabled = !cache.checkouts; }
     }
     document.getElementById('reconcileForm').onsubmit = e => { e.preventDefault(); check(e.target.elements.reference.value.trim()); };
     body.querySelectorAll('[data-ref]').forEach(b => b.onclick = () => check(b.dataset.ref));
@@ -176,14 +180,17 @@ async function mountPayrollManagement() {
       form.elements.term.onchange = updateFees; updateFees();
       form.onsubmit = async e => {
         e.preventDefault();
+        if (writing.has('checkouts')) return;
+        writing.add('checkouts'); refreshButton.disabled = true;
         try {
           await financeCall('/allocate', {payment_id:payment.id, term_id:form.elements.term.value, fee_type_id:form.elements.fee.value});
-          notify('Payment allocated.'); await refresh();
-        } catch (error) { notify(error.message, true); }
+          notify('Payment allocated.', false, 'checkouts'); await refresh('checkouts');
+        } catch (error) { notify(error.message, true, 'checkouts'); }
+        finally { writing.delete('checkouts'); if (tab === 'checkouts') refreshButton.disabled = !cache.checkouts; }
       };
     });
   }
-  await refresh();
+  await load();
 }
 
 async function mountMyPayslips() {
