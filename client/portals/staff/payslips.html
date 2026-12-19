@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>My payslips | EduTrack NG</title><link rel="icon" href="/icons/icon-96.png"><link rel="stylesheet" href="/assets/css/global.css"><link rel="stylesheet" href="/assets/css/school-finance.css"></head>
+<body><div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
+<script src="/js/config.js"></script><script src="/js/supabase.js"></script><script src="/api/auth.js"></script><script src="/assets/js/sidebar.js"></script>
+<script src="/js/school-finance.js"></script><script src="/js/school-payroll.js"></script>
+<script>
+(async () => {
+  const user = await initPage(["admin","accountant","bursary","teacher","exam_officer","vp_academic","vp_admin","registrar"], 'My payslips', 'payslips');
+  if (user) await mountMyPayslips();
+})();
+</script></body></html>

@@ -132,6 +132,17 @@ const MENU_DATA = {
   ],
 };
 
+// Finance and payslip destinations are shared across staff roles.
+MENU_DATA.bursary = MENU_DATA.accountant.map(item => ({...item}));
+for (const role of ['admin','accountant','bursary']) {
+  const payroll = MENU_DATA[role].find(item => item.title === 'Payroll');
+  if (payroll) payroll.href = '/portals/bursary/payroll.html';
+  else MENU_DATA[role].push({title:'Payroll', icon:'₦', href:'/portals/bursary/payroll.html'});
+}
+for (const role of ['admin','accountant','bursary','teacher','exam_officer','vp_academic','vp_admin','registrar']) {
+  MENU_DATA[role].push({title:'My payslips', icon:'▤', href:'/portals/staff/payslips.html'});
+}
+
 // Bottom nav config (mobile, max 5 items)
 const BOTTOM_NAV = {
   admin:        ['/admin/index.html', '/admin/students.html', '/admin/results.html', '/admin/notifications.html', '/admin/settings.html'],

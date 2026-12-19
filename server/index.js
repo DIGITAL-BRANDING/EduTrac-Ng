@@ -12,6 +12,7 @@ import provisionRoute from "./routes/provisionSchool.js";
 import resetPasswordRoute from "./routes/resetStaffPassword.js";
 import userRoutes from "./routes/users.js";
 import publicApplicationRoute from "./routes/publicApplication.js";
+import schoolFinanceRoute, { startFeeReconciliation } from "./routes/schoolFinance.js";
 
 dotenv.config();
 
@@ -157,6 +158,7 @@ app.use("/api/create-school-admin", accountInviteLimiter);
 app.use("/api/link-parent-students", accountInviteLimiter);
 app.use("/api/track-application", publicTrackingLimiter);
 app.use("/api", publicApplicationRoute);
+app.use("/api/finance", schoolFinanceRoute);
 app.use("/api", userRoutes);
 
 // ── 404 for unknown routes ────────────────────────────────────────
@@ -200,6 +202,7 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, () => {
+  startFeeReconciliation();
   console.log(`EduTrack backend running on port ${PORT}`);
   console.log(`CORS origin: ${rawOrigins}`);
 });
