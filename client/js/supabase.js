@@ -50,6 +50,7 @@ async function apiRequest(path, options = {}) {
   if (!response.ok) {
     const error = new Error(result.error || ('The service returned an unexpected response (HTTP ' + response.status + '). Please try again.'));
     error.status = response.status;
+    error.retryAfter = response.headers.get('Retry-After');
     throw error;
   }
   return result;

@@ -2,21 +2,34 @@ async function mountPayrollManagement() {
   const root = document.getElementById('pageBody');
   root.innerHTML = '<div class="finance-wrap"><div class="finance-heading"><p>School finance</p><h1>Payroll</h1><span>Set salaries, prepare monthly payroll and record bank payments.</span></div><div id="payrollNotice" hidden></div><div class="finance-fields" id="payrollTabs"><button data-tab="profiles">Salary profiles</button><button class="secondary" data-tab="runs">Payroll runs</button><button class="secondary" data-tab="checkouts">Fee reconciliation</button></div><div id="payrollBody"></div></div>';
   const body = document.getElementById('payrollBody'), notice = document.getElementById('payrollNotice');
-  let tab = 'profiles', data;
+  let tab = 'profiles', data, loading = false, lastError;
   const call = (path, payload) => financeCall('/payroll/' + path, payload);
   const notify = (message, error) => financeNotice(notice, message, error);
   async function refresh() {
+    if (loading) return;
+    loading = true;
     body.textContent = 'Loading…';
     try {
       data = await call('overview');
-      if (tab === 'profiles') profiles();
-      if (tab === 'runs') runs();
-      if (tab === 'checkouts') await checkouts();
+      lastError = null;
+      await renderTab();
     } catch (error) {
+      lastError = error;
       body.textContent = 'Payroll could not be loaded. ';
-      const retry = document.createElement('button');
-      retry.type = 'button'; retry.textContent = 'Retry'; retry.onclick = () => { notify(''); refresh(); };
-      body.append(retry); notify(error.message, true);
+      body.append(financeRetryButton(error, () => { notify(''); refresh(); })); notify(error.message, true);
+    } finally { loading = false; }
+  }
+  async function renderTab() {
+    if (tab === 'profiles') profiles();
+    if (tab === 'runs') runs();
+    if (tab === 'checkouts') {
+      body.textContent = 'Loading fee reconciliation…';
+      try { await checkouts(); }
+      catch (error) {
+        body.textContent = 'Fee reconciliation could not be loaded. ';
+        body.append(financeRetryButton(error, () => { notify(''); renderTab(); }));
+        notify(error.message, true);
+      }
     }
   }
   async function action(path, payload, message) {
@@ -26,7 +39,9 @@ async function mountPayrollManagement() {
   document.querySelectorAll('#payrollTabs button').forEach(button => button.onclick = () => {
     tab = button.dataset.tab;
     document.querySelectorAll('#payrollTabs button').forEach(b => b.classList.toggle('secondary', b !== button));
-    notify(''); refresh();
+    notify('');
+    if (loading) return;
+    if (data && !lastError) renderTab(); else refresh();
   });
   function profiles() {
     body.innerHTML = '<h2>Staff salary profiles</h2><section class="finance-card"><p>Choose a staff member and enter the agreed monthly amounts. Use the deductions approved by your payroll office.</p>' +
@@ -155,5 +170,8 @@ async function mountMyPayslips() {
     body.innerHTML = items.length ? items.sort((a,b) => b.payroll_runs.period.localeCompare(a.payroll_runs.period)).map(i =>
       '<section class="finance-card"><div class="finance-row"><div><strong>' + financeDate(i.payroll_runs.period) + '</strong><p>Net pay ' + financeMoney(i.net) + ' · ' + (i.paid_at ? 'Paid' : 'Awaiting payment') + '</p></div><button data-slip="' + i.id + '">Print / PDF</button></div></section>').join('') : '<section class="finance-card">No approved payslips are available yet.</section>';
     body.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => financeSlip(items.find(i => i.id === b.dataset.slip), school_name));
-  } catch (error) { body.textContent = error.message; }
+  } catch (error) {
+    body.textContent = error.message + ' ';
+    body.append(financeRetryButton(error, () => mountMyPayslips()));
+  }
 }

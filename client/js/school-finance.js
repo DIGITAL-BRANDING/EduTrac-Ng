@@ -11,6 +11,18 @@ async function financeCall(path, body = {}, student = false) {
       : apiRequest('/api/finance' + path, { body, signal:controller.signal }));
   } catch (error) {
     if (error.name === 'AbortError') throw new Error('The finance service took too long to respond. Please check the saved profile before retrying.');
+    if (error.status === 429) {
+      const retryAfter = error.retryAfter;
+      const seconds = retryAfter && /^\d+$/.test(retryAfter)
+        ? Number(retryAfter) : retryAfter ? Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000) : 0;
+      const message = Number.isFinite(seconds) && seconds > 0
+        ? 'Please wait about ' + seconds + ' seconds before trying again.'
+        : 'Please wait a moment before trying again.';
+      const busy = new Error('The finance service is receiving too many requests. ' + message);
+      busy.status = 429;
+      if (Number.isFinite(seconds) && seconds > 0) busy.retryAt = Date.now() + seconds * 1000;
+      throw busy;
+    }
     if (error.status === 404 || error.message === 'Route not found') {
       throw new Error('The finance service could not find this operation. Check the current Railway deployment.');
     }
@@ -19,6 +31,20 @@ async function financeCall(path, body = {}, student = false) {
     }
     throw error;
   } finally { clearTimeout(timeout); }
+}
+function financeRetryButton(error, onRetry) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.textContent = 'Retry';
+  const until = error.retryAt || 0;
+  const update = () => {
+    const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    button.disabled = seconds > 0;
+    button.textContent = seconds ? 'Retry in ' + seconds + 's' : 'Retry';
+    if (seconds && button.isConnected) setTimeout(update, 1000);
+  };
+  button.onclick = onRetry;
+  setTimeout(update, 0);
+  return button;
 }
 function financeNotice(el, message, error = false) {
   el.textContent = message;
