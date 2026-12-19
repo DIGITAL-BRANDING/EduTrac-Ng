@@ -135,7 +135,7 @@ async function mountPayrollManagement() {
     document.getElementById('generateRun').onsubmit = e => { e.preventDefault(); action('generate', {period:e.target.elements.period.value}, 'Payroll draft generated.'); };
     body.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => {
       const item = data.items.find(x => x.id === b.dataset.slip), run = data.runs.find(x => x.id === item.run_id);
-      financeSlip({...item, period:run.period}, data.school_name);
+      financeSlip({...item, period:run.period, run_state:run.state}, data.school || data.school_name);
     });
     body.querySelectorAll('[data-approve]').forEach(b => b.onclick = () => {
       if (confirm('Approve this payroll? The salary snapshot will be available to staff.')) action('approve', {run_id:b.dataset.approve}, 'Payroll approved.');
@@ -198,10 +198,10 @@ async function mountMyPayslips() {
   root.innerHTML = '<div class="finance-wrap"><div class="finance-heading"><p>Staff finance</p><h1>My payslips</h1><span>View and print your approved monthly payslips.</span></div><div id="slipContent">Loading…</div></div>';
   const body = document.getElementById('slipContent');
   try {
-    const { items, school_name } = await financeCall('/payroll/mine');
+    const { items, school_name, school } = await financeCall('/payroll/mine');
     body.innerHTML = items.length ? items.sort((a,b) => b.payroll_runs.period.localeCompare(a.payroll_runs.period)).map(i =>
       '<section class="finance-card"><div class="finance-row"><div><strong>' + financeDate(i.payroll_runs.period) + '</strong><p>Net pay ' + financeMoney(i.net) + ' · ' + (i.paid_at ? 'Paid' : 'Awaiting payment') + '</p></div><button data-slip="' + i.id + '">Print / PDF</button></div></section>').join('') : '<section class="finance-card">No approved payslips are available yet.</section>';
-    body.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => financeSlip(items.find(i => i.id === b.dataset.slip), school_name));
+    body.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => financeSlip(items.find(i => i.id === b.dataset.slip), school || school_name));
   } catch (error) {
     body.textContent = error.message + ' ';
     body.append(financeRetryButton(error, () => mountMyPayslips()));

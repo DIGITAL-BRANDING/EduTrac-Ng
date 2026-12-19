@@ -243,18 +243,18 @@ router.post('/payroll/overview', handle(async req => {
     const [runs, items, school] = await Promise.all([
       read(supabase.from('payroll_runs').select('*').eq('school_id', user.school_id).order('period', { ascending: false })),
       read(supabase.from('payroll_items').select('*').eq('school_id', user.school_id)),
-      read(supabase.from('schools').select('name').eq('id', user.school_id).maybeSingle()),
+      read(supabase.from('schools').select('name,logo_url,address,lga,state,phone,email').eq('id', user.school_id).maybeSingle()),
     ]);
-    return { school_name: school?.name, runs, items };
+    return { school_name: school?.name, school, runs, items };
   }
   const [staff, profiles, runs, items, school] = await Promise.all([
     read(supabase.from('users').select('id,full_name,role,is_active').eq('school_id', user.school_id).order('full_name')),
     read(supabase.from('payroll_profiles').select('*').eq('school_id', user.school_id)),
     read(supabase.from('payroll_runs').select('*').eq('school_id', user.school_id).order('period', { ascending: false })),
     read(supabase.from('payroll_items').select('*').eq('school_id', user.school_id)),
-    read(supabase.from('schools').select('name').eq('id', user.school_id).maybeSingle()),
+    read(supabase.from('schools').select('name,logo_url,address,lga,state,phone,email').eq('id', user.school_id).maybeSingle()),
   ]);
-  return { school_name: school?.name, staff: staff.filter(s => s.is_active !== false && !['parent','student','saas_owner'].includes(s.role)), profiles, runs, items };
+  return { school_name: school?.name, school, staff: staff.filter(s => s.is_active !== false && !['parent','student','saas_owner'].includes(s.role)), profiles, runs, items };
 }));
 router.post('/payroll/profile', handle(async req => {
   const user = await manager(req), staffId = id(req.body?.staff_id);
@@ -304,8 +304,8 @@ router.post('/payroll/mine', handle(async req => {
   const user = await account(req);
   const [items, school] = await Promise.all([
     read(supabase.from('payroll_items').select('*,payroll_runs!inner(period,state)').eq('school_id', user.school_id).eq('staff_id', user.id).in('payroll_runs.state', ['approved','paid'])),
-    read(supabase.from('schools').select('name').eq('id', user.school_id).maybeSingle()),
+    read(supabase.from('schools').select('name,logo_url,address,lga,state,phone,email').eq('id', user.school_id).maybeSingle()),
   ]);
-  return { items, school_name: school?.name };
+  return { items, school_name: school?.name, school };
 }));
 export default router;
