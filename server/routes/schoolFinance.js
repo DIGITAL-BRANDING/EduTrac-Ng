@@ -243,7 +243,7 @@ router.post('/payroll/overview', handle(async req => {
     const [runs, items, school] = await Promise.all([
       read(supabase.from('payroll_runs').select('*').eq('school_id', user.school_id).order('period', { ascending: false })),
       read(supabase.from('payroll_items').select('*').eq('school_id', user.school_id)),
-      read(supabase.from('schools').select('name,logo_url,address,lga,state,phone,email').eq('id', user.school_id).maybeSingle()),
+      read(supabase.from('schools').select('name,logo_url,address,lga,state,phone,email,payroll_adjustment_templates').eq('id', user.school_id).maybeSingle()),
     ]);
     return { school_name: school?.name, school, runs, items };
   }
@@ -252,7 +252,7 @@ router.post('/payroll/overview', handle(async req => {
     read(supabase.from('payroll_profiles').select('*').eq('school_id', user.school_id)),
     read(supabase.from('payroll_runs').select('*').eq('school_id', user.school_id).order('period', { ascending: false })),
     read(supabase.from('payroll_items').select('*').eq('school_id', user.school_id)),
-    read(supabase.from('schools').select('name,logo_url,address,lga,state,phone,email').eq('id', user.school_id).maybeSingle()),
+    read(supabase.from('schools').select('name,logo_url,address,lga,state,phone,email,payroll_adjustment_templates').eq('id', user.school_id).maybeSingle()),
   ]);
   return { school_name: school?.name, school, staff: staff.filter(s => s.is_active !== false && !['parent','student','saas_owner'].includes(s.role)), profiles, runs, items };
 }));
@@ -275,6 +275,51 @@ router.post('/payroll/profile', handle(async req => {
   }
   return { ok: true };
 }));
+const adjustmentCategories = new Set(['late', 'absence', 'other']);
+router.post('/payroll/adjustment-rules', handle(async req => {
+  const user = await manager(req);
+  const school = await read(supabase.from('schools').select('payroll_adjustment_templates').eq('id', user.school_id).maybeSingle());
+  return { templates: school?.payroll_adjustment_templates || [] };
+}));
+router.post('/payroll/save-adjustment-rules', handle(async req => {
+  const user = await manager(req), input = req.body?.templates;
+  if (!Array.isArray(input) || input.length > 30) fail(400, 'Use at most 30 adjustment templates.');
+  const templates = input.map(t => {
+    const name = String(t?.name || '').trim().slice(0, 80);
+    if (!name || !adjustmentCategories.has(t?.category)) fail(400, 'Enter a name and category for each template.');
+    return { name, category: t.category, suggested_amount: money(t.suggested_amount ?? 0) };
+  });
+  await read(supabase.from('schools').update({ payroll_adjustment_templates: templates }).eq('id', user.school_id));
+  return { templates };
+}));
+router.post('/payroll/adjustment', handle(async req => {
+  const user = await manager(req), input = req.body || {}, action = input.action;
+  if (!['create','approve','reject'].includes(action)) fail(400, 'Choose an adjustment action.');
+  const creating = action === 'create';
+  if (creating && (!adjustmentCategories.has(input.category) || !/^\d{4}-\d{2}-\d{2}$/.test(String(input.occurred_on || '')))) {
+    fail(400, 'Choose a category and a valid incident date.');
+  }
+  const name = String(input.name || '').trim().slice(0, 80);
+  const note = String(input.note || '').trim().slice(0, 500);
+  const basis = String(input.legal_basis || '').trim().slice(0, 500);
+  if (creating && (!name || !note)) fail(400, 'Enter an incident name and details.');
+  if (action === 'reject' && !note) fail(400, 'Enter a reason for rejection.');
+  if (action === 'approve' && (!basis || input.confirmed !== true)) fail(400, 'Confirm the lawful basis before approving.');
+  try {
+    const record = await read(supabase.rpc('update_school_payroll_adjustment', {
+      p_school_id:user.school_id, p_item_id:id(input.item_id), p_actor:user.id, p_action:action,
+      p_adjustment_id:creating ? null : id(input.adjustment_id), p_category:creating ? input.category : null,
+      p_name:creating ? name : null, p_amount:creating ? money(input.amount ?? 0) : null,
+      p_occurred_on:creating ? input.occurred_on : null, p_note:note || null, p_basis:basis || null,
+      p_confirmed:input.confirmed === true,
+    }));
+    return { record };
+  } catch (error) {
+    if (error?.code === 'P0001') fail(400, error.message);
+    if (['22007','22008'].includes(error?.code)) fail(400, 'Enter a valid incident date.');
+    throw error;
+  }
+}));
 router.post('/payroll/generate', handle(async req => {
   const user = await manager(req), period = String(req.body?.period || '');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) fail(400, 'Select a payroll month.');
@@ -285,8 +330,12 @@ router.post('/payroll/generate', handle(async req => {
 }));
 router.post('/payroll/approve', handle(async req => {
   const user = await manager(req), runId = id(req.body?.run_id);
-  const run = await read(supabase.from('payroll_runs').update({ state: 'approved', approved_by: user.id, approved_at: new Date().toISOString() }).eq('id', runId).eq('school_id', user.school_id).eq('state', 'draft').select('id').maybeSingle());
-  if (!run) fail(409, 'Only draft payroll can be approved.');
+  try {
+    await read(supabase.rpc('approve_school_payroll', {p_school_id:user.school_id,p_run_id:runId,p_actor:user.id}));
+  } catch (error) {
+    if (error?.code === 'P0001') fail(409, error.message);
+    throw error;
+  }
   return { ok: true };
 }));
 router.post('/payroll/discard', handle(async req => {
@@ -303,7 +352,7 @@ router.post('/payroll/record', handle(async req => {
 router.post('/payroll/mine', handle(async req => {
   const user = await account(req);
   const [items, school] = await Promise.all([
-    read(supabase.from('payroll_items').select('*,payroll_runs!inner(period,state)').eq('school_id', user.school_id).eq('staff_id', user.id).in('payroll_runs.state', ['approved','paid'])),
+    read(supabase.from('payroll_items').select('id,staff_name,staff_role,base_salary,allowances,deductions,gross,deduction_total,net,paid_at,payment_reference,payroll_runs!inner(period,state)').eq('school_id', user.school_id).eq('staff_id', user.id).in('payroll_runs.state', ['approved','paid'])),
     read(supabase.from('schools').select('name,logo_url,address,lga,state,phone,email').eq('id', user.school_id).maybeSingle()),
   ]);
   return { items, school_name: school?.name, school };
