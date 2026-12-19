@@ -332,6 +332,17 @@ async function handlePublicNav(request) {
 }
 
 async function handleSubResource(request) {
+  // Navigation and workflow scripts must reflect the latest dashboard release.
+  const path = new URL(request.url).pathname;
+  if (['/js/layout.js','/assets/js/sidebar.js','/js/institution-workflows.js'].includes(path)) {
+    try {
+      const response = await deduplicatedFetch(request);
+      if (response?.ok) cacheResponse(SHELL_CACHE, request, response);
+      return response;
+    } catch {
+      return (await caches.match(request)) || Response.error();
+    }
+  }
   const cached = await caches.match(request);
 
   const networkPromise = deduplicatedFetch(request)
