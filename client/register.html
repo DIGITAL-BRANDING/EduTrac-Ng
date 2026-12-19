@@ -524,7 +524,22 @@ button{font-family:var(--B);cursor:pointer;border:none}
             <div class="type-card" data-val="o_level" onclick="selectType(this)">
               <div class="type-icon">School</div>
               <div class="type-label">Primary / Secondary</div>
-              <div class="type-sub">Nursery, Basic, JSS, SSS</div>
+              <div class="type-sub">Combined basic and secondary</div>
+            </div>
+            <div class="type-card" data-val="nursery" onclick="selectType(this)">
+              <div class="type-icon">Early Years</div>
+              <div class="type-label">Nursery School</div>
+              <div class="type-sub">Early years and care</div>
+            </div>
+            <div class="type-card" data-val="primary" onclick="selectType(this)">
+              <div class="type-icon">Primary</div>
+              <div class="type-label">Primary School</div>
+              <div class="type-sub">Basic education</div>
+            </div>
+            <div class="type-card" data-val="secondary" onclick="selectType(this)">
+              <div class="type-icon">Secondary</div>
+              <div class="type-label">Secondary School</div>
+              <div class="type-sub">JSS and SSS</div>
             </div>
             <div class="type-card" data-val="tertiary" onclick="selectType(this)">
               <div class="type-icon">Tertiary</div>
@@ -539,7 +554,12 @@ button{font-family:var(--B);cursor:pointer;border:none}
             <div class="type-card" data-val="islamic" onclick="selectType(this)">
               <div class="type-icon">Islamic</div>
               <div class="type-label">Islamic Institute</div>
-              <div class="type-sub">Islamiyya, Tahfeez, Madrasa</div>
+              <div class="type-sub">Islamiyya and Madrasa</div>
+            </div>
+            <div class="type-card" data-val="tahfeez" onclick="selectType(this)">
+              <div class="type-icon">Tahfeez</div>
+              <div class="type-label">Tahfeez School</div>
+              <div class="type-sub">Hifz, recitation and revision</div>
             </div>
             <div class="type-card" data-val="computer_training" onclick="selectType(this)">
               <div class="type-icon">ICT</div>
@@ -852,6 +872,10 @@ function buildReview(){
     primary:'Primary School', secondary:'Secondary School', both:'Primary & Secondary',
     islamiyya:'Islamiyya / Tahfeez',
     o_level:'Primary / Secondary',
+    nursery:'Nursery School',
+    primary:'Primary School',
+    secondary:'Secondary School',
+    tahfeez:'Tahfeez School',
     tertiary:'Tertiary Institute',
     vocational:'Vocational Training',
     islamic:'Islamic Institute',

@@ -110,6 +110,8 @@ const _ADMIN_GROUPS = [
       { id:'staff-attendance',   icon:_SVG.attendance, label:'Staff Attendance',    href:'../portals/staff/attendance.html' },
       { id:'staff-biometric',    icon:_SVG.biometric,  label:'Biometric Check-In',  href:'../portals/staff/attendance-biometric.html' },
       { id:'daily-activities',   icon:_SVG.activity,   label:'Daily Activity Logs', href:'../portals/staff/daily-activities.html' },
+      { id:'institution-activities', icon:_SVG.activity, label:'Institution Activities', href:'../portals/staff/institution-activities.html' },
+      { id:'institution-workflows', icon:_SVG.settings, label:'Institution Workflows', href:'institution-workflows.html' },
       { id:'assignment-inbox',  icon:_SVG.activity,   label:'Assignment Inbox',    href:'../portals/staff/assignment-inbox.html' },
       { id:'score-entry',        icon:_SVG.results,    label:'Score Entry Monitor', href:'../portals/staff/score-entry.html' },
       { id:'staff-timetable',    icon:_SVG.timetable,  label:'Staff Timetable',     href:'../portals/staff/timetable.html' },

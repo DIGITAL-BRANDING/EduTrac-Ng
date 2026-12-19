@@ -74,6 +74,7 @@
 <script src="../js/config.js"></script>
 <script src="../js/supabase.js"></script>
 <script src="../js/layout.js"></script>
+<script src="../js/institution-terms.js"></script>
 <script>
 let currentUser;
 let activeTab = 'programs'; // programs | levels | classes | subjects | combinations
@@ -83,7 +84,7 @@ let activeComboId=null;
 // ── School-type helpers ─────────────────────────────────────────
 function getSchoolType(){ return currentUser?.schools?.school_type || window._schoolType || 'o_level'; }
 function isCreditBasedSchool(){ return ['tertiary','tertiary_institute','university','polytechnic','college','vocational','vocational_training','technical','technical_college','computer_training','computer_training_centre','computer_institute'].includes(String(getSchoolType()).trim().toLowerCase().replace(/[ -]+/g,'_')); }
-function getPeriodLabel(){ return isCreditBasedSchool()?'Semester':'Term'; }
+function getPeriodLabel(){ return institutionAcademicLabels(getSchoolType()).period; }
 
 function openEdit(html){ document.getElementById('editBox').innerHTML=html; document.getElementById('editOverlay').classList.add('active'); }
 function closeEdit(){ document.getElementById('editOverlay').classList.remove('active'); }

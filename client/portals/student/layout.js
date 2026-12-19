@@ -99,6 +99,8 @@ function normaliseStudentSchoolType(type) {
     both: 'o_level',
     islamiyya: 'islamic',
     islamic_institute: 'islamic',
+    tahfeez: 'islamic',
+    tahfiz: 'islamic',
     vocational_training: 'vocational',
     technical: 'vocational',
     technical_college: 'vocational',

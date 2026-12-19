@@ -62,6 +62,7 @@
 <script src="../js/config.js"></script>
 <script src="../js/supabase.js"></script>
 <script src="../js/layout.js"></script>
+<script src="../js/institution-terms.js"></script>
 <script>
 // ── State ─────────────────────────────────────────────────────
 let currentUser, terms=[], gradingScale=[], dashSettings={};
@@ -76,8 +77,8 @@ let currentUser, terms=[], gradingScale=[], dashSettings={};
 
 // ── School-type helpers ────────────────────────────────────────
 function getSchoolType(){ return currentUser?.schools?.school_type || window._schoolType || 'o_level'; }
-function getPeriodLabel(){ const t=getSchoolType(); return (t==='tertiary'||t==='vocational')?'Semester':'Term'; }
-function getSessionLabel(){ const t=getSchoolType(); return t==='tertiary'?'Academic Year':'Academic Session'; }
+function getPeriodLabel(){ return institutionAcademicLabels(getSchoolType()).period; }
+function getSessionLabel(){ return institutionAcademicLabels(getSchoolType()).session; }
 
 // Levels available per school type (used to build dynamic dropdowns)
 const LEVEL_PRESETS = {
@@ -87,7 +88,16 @@ const LEVEL_PRESETS = {
   tertiary:   ['Pre-ND','ND I','ND II','HND I','HND II','Year 1','Year 2','Year 3','Year 4','Year 5','Postgraduate'],
 };
 
-function getLevelsForType(){ return LEVEL_PRESETS[getSchoolType()] || LEVEL_PRESETS.o_level; }
+function getLevelsForType(){
+  const presets = {
+    nursery:['Creche','Nursery 1','Nursery 2','Reception'],
+    primary:['Primary 1','Primary 2','Primary 3','Primary 4','Primary 5','Primary 6'],
+    secondary:['JSS 1','JSS 2','JSS 3','SS 1','SS 2','SS 3'],
+    tahfeez:['Hifz Level 1','Hifz Level 2','Hifz Level 3','Hifz Level 4'],
+    computer_training:['Foundation','Intermediate','Advanced'],
+  };
+  return presets[getSchoolType()] || LEVEL_PRESETS[getSchoolType()] || LEVEL_PRESETS.o_level;
+}
 
 // ── RENDER PAGE ───────────────────────────────────────────────
 function renderPage(){
@@ -217,8 +227,15 @@ function renderSchool(){
           <label class="form-label">School Type <span class="required">*</span></label>
           <select id="scType" class="form-control" onchange="onSchoolTypeChange(this.value)">
             <option value="o_level"   ${(s.school_type||'o_level')==='o_level'  ?'selected':''}>O-Level — Primary / Secondary School</option>
+            <option value="nursery" ${s.school_type==='nursery'?'selected':''}>Nursery / Early Years</option>
+            <option value="primary" ${s.school_type==='primary'?'selected':''}>Primary School</option>
+            <option value="secondary" ${s.school_type==='secondary'?'selected':''}>Secondary School</option>
             <option value="vocational"${s.school_type==='vocational'?'selected':''}>Vocational / Technical School</option>
             <option value="islamic"   ${s.school_type==='islamic'   ?'selected':''}>Islamic Institute / Madrasa</option>
+            <option value="tahfeez" ${s.school_type==='tahfeez'?'selected':''}>Tahfeez School</option>
+            <option value="computer_training" ${s.school_type==='computer_training'?'selected':''}>Computer Training Institute</option>
+            <option value="tutorial_center" ${s.school_type==='tutorial_center'?'selected':''}>Tutorial / Coaching Centre</option>
+            <option value="other" ${s.school_type==='other'?'selected':''}>Other Institute</option>
             <option value="tertiary"  ${s.school_type==='tertiary'  ?'selected':''}>Tertiary — College / Polytechnic / University</option>
           </select>
           <p style="font-size:11px;color:var(--ink-3);margin-top:5px;">Determines whether the system uses <strong>Terms</strong> or <strong>Semesters</strong>, and which level options appear throughout.</p>

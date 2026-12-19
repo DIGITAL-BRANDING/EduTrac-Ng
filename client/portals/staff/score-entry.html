@@ -220,6 +220,7 @@
 <script src="../../js/offline-store.js"></script>
 <script src="../../api/database.js"></script>
 <script src="../../api/auth.js"></script>
+<script src="../../js/institution-terms.js"></script>
 <script src="../../api/calculations.js"></script>
 <script src="../../assets/js/sidebar.js"></script>
 <script>
@@ -227,8 +228,8 @@
 
 // ── School-type helpers ─────────────────────────────────────
 function getSchoolType(){ return window._schoolCtx?.school_type||window._schoolType||'o_level'; }
-function getPeriodLabel(){ const t=getSchoolType(); return (t==='tertiary'||t==='vocational')?'Semester':'Term'; }
-function getSessionLabel(){ const t=getSchoolType(); return t==='tertiary'?'Academic Year':'Academic Session'; }
+function getPeriodLabel(){ return institutionAcademicLabels(getSchoolType()).period; }
+function getSessionLabel(){ return institutionAcademicLabels(getSchoolType()).session; }
 
 let user, term, allTerms = [], grading = [], exams = [];
 let allMyAssignments = [];           // all class_subjects for this teacher

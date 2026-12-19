@@ -153,6 +153,12 @@ const BOTTOM_NAV = {
   saas_owner:   ['/saas-console/index.html', '/saas-console/schools.html', '/saas-console/billing.html', '/saas-console/scratch-cards.html', '/saas-console/audit.html'],
 };
 
+// Staff work logs are available in each school staff portal.
+for (const role of ['admin','teacher','exam_officer','vp_academic','vp_admin','registrar','accountant']) {
+  MENU_DATA[role].push({ title:'Institution Activities', icon:'📋', href:'/portals/staff/institution-activities.html' });
+}
+MENU_DATA.bursary = MENU_DATA.accountant;
+
 const ROLE_LABELS = {
   admin: 'Administrator', exam_officer: 'Exam Officer', vp_academic: 'VP Academic',
   vp_admin: 'VP Admin', registrar: 'Registrar', accountant: 'Accountant',

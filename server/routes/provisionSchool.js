@@ -255,8 +255,6 @@ function isMissingColumnError(error) {
 
 function normaliseSchoolType(type) {
   const aliases = {
-    primary: "o_level",
-    secondary: "o_level",
     both: "o_level",
     islamiyya: "islamic",
     islamic_institute: "islamic",

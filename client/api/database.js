@@ -475,6 +475,9 @@ window.normaliseSchoolType = function(type) {
     both: 'o_level',
     islamiyya: 'islamic',
     islamic_institute: 'islamic',
+    tahfeez: 'islamic',
+    tahfiz: 'islamic',
+    nursery: 'o_level',
     vocational_training: 'vocational',
     technical: 'vocational',
     technical_college: 'vocational',
@@ -504,9 +507,9 @@ window.getInstitutionLabelsFor = function(ctxOrType) {
   const labels = {
     o_level: { institution: 'School', learner: 'Student', class: 'Class', subject: 'Subject', period: 'Term', session: 'Academic Session', program: 'Programme' },
     tertiary: { institution: 'Institution', learner: 'Student', class: 'Level', subject: 'Course', period: 'Semester', session: 'Academic Year', program: 'Department / Programme' },
-    vocational: { institution: 'Training Centre', learner: 'Trainee', class: 'Batch / Level', subject: 'Module', period: 'Training Period', session: 'Session', program: 'Programme' },
+    vocational: { institution: 'Training Centre', learner: 'Trainee', class: 'Batch / Level', subject: 'Course', period: 'Semester', session: 'Academic Session', program: 'Programme' },
     islamic: { institution: 'Islamic Institute', learner: 'Student', class: 'Level / Class', subject: 'Subject', period: 'Term', session: 'Academic Session', program: 'Programme' },
-    computer_training: { institution: 'Computer Institute', learner: 'Trainee', class: 'Batch', subject: 'Module', period: 'Training Period', session: 'Session', program: 'Course' },
+    computer_training: { institution: 'Computer Institute', learner: 'Trainee', class: 'Batch', subject: 'Course', period: 'Semester', session: 'Academic Session', program: 'Course' },
     tutorial_center: { institution: 'Tutorial Centre', learner: 'Student', class: 'Class / Batch', subject: 'Subject', period: 'Term', session: 'Academic Session', program: 'Programme' },
     other: { institution: 'Institution', learner: 'Learner', class: 'Level / Group', subject: 'Module', period: 'Period', session: 'Session', program: 'Programme' },
   };

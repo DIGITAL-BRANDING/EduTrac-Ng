@@ -13,6 +13,7 @@ import resetPasswordRoute from "./routes/resetStaffPassword.js";
 import userRoutes from "./routes/users.js";
 import publicApplicationRoute from "./routes/publicApplication.js";
 import schoolFinanceRoute, { startFeeReconciliation } from "./routes/schoolFinance.js";
+import institutionWorkflowsRoute from "./routes/institutionWorkflows.js";
 
 dotenv.config();
 
@@ -159,6 +160,7 @@ app.use("/api/link-parent-students", accountInviteLimiter);
 app.use("/api/track-application", publicTrackingLimiter);
 app.use("/api", publicApplicationRoute);
 app.use("/api/finance", schoolFinanceRoute);
+app.use("/api/institution", institutionWorkflowsRoute);
 app.use("/api", userRoutes);
 
 // ── 404 for unknown routes ────────────────────────────────────────

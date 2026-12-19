@@ -398,19 +398,15 @@ table.ctbl tbody tr:hover td { background: var(--surface-2); }
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0"></script>
 <script src="../js/config.js"></script>
-<script src="../js/supabase.js">
+<script src="../js/supabase.js"></script>
+<script src="../js/institution-terms.js"></script>
+<script>
 // ── School-type helpers (injected) ─────────────────────────────
 function getSchoolType(){
   return (window._schoolCtx?.school_type) || (window._schoolType) || 'o_level';
 }
-function getPeriodLabel(){
-  const t=getSchoolType();
-  return (t==='tertiary'||t==='vocational') ? 'Semester' : 'Term';
-}
-function getSessionLabel(){
-  const t=getSchoolType();
-  return t==='tertiary' ? 'Academic Year' : 'Academic Session';
-}
+function getPeriodLabel(){ return institutionAcademicLabels(getSchoolType()).period; }
+function getSessionLabel(){ return institutionAcademicLabels(getSchoolType()).session; }
 function buildTermOptions(terms, selectedId=''){
   return terms.map(t=>`<option value="${t.id}" ${t.id===selectedId?'selected':''}>${t.name}${t.session?' ('+t.session+')':''}</option>`).join('');
 }

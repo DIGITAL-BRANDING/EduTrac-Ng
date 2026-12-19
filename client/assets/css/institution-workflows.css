@@ -1,0 +1,25 @@
+.iw-wrap{max-width:1100px;margin:0 auto;display:grid;gap:18px}
+.iw-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.iw-header h1,.iw-panel h2,.iw-panel h3{margin:0 0 6px}
+.iw-header p,.iw-muted{color:var(--ink-3,#667085);margin:0;line-height:1.5}
+.iw-panel{background:var(--surface,#fff);border:1px solid var(--border,#d9e1df);border-radius:14px;padding:20px}
+.iw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.iw-option{display:flex;gap:10px;align-items:flex-start;padding:13px;border:1px solid var(--border,#d9e1df);border-radius:10px;cursor:pointer}
+.iw-option input{margin-top:4px;accent-color:var(--primary,#0a6e3f)}
+.iw-option small,.iw-field small{display:block;color:var(--ink-3,#667085);line-height:1.45;margin-top:4px}
+.iw-field{display:grid;gap:6px;margin:12px 0;font-weight:600}
+.iw-field input,.iw-field select,.iw-field textarea{width:100%;border:1px solid var(--border,#cbd5d1);border-radius:8px;padding:10px;background:var(--surface,#fff);color:var(--ink,#17251e);font:inherit}
+.iw-field textarea{min-height:100px;resize:vertical}
+.iw-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.iw-chip{display:inline-block;border-radius:100px;padding:5px 10px;background:var(--surface-3,#edf5ef);font-size:12px;font-weight:700}
+.iw-log{padding:14px 0;border-bottom:1px solid var(--border,#d9e1df)}
+.iw-log:last-child{border:0}
+.iw-log h3{font-size:16px;margin:5px 0}
+.iw-detail{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.iw-values{display:grid;gap:6px;margin:10px 0}
+.iw-values div{display:grid;grid-template-columns:minmax(100px,1fr) 2fr;gap:10px}
+.iw-values dt{font-weight:700}
+.iw-values dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.iw-notice{padding:12px;border-radius:8px;background:#e8f5ec;color:#174c2a;overflow-wrap:anywhere}
+.iw-notice.error{background:#fff0ed;color:#972b1d}
+.iw-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
