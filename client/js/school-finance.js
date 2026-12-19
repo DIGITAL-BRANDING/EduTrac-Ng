@@ -18,9 +18,10 @@ async function financeCall(path, body = {}, student = false) {
       const message = Number.isFinite(seconds) && seconds > 0
         ? 'Please wait about ' + seconds + ' seconds before trying again.'
         : 'Please wait a moment before trying again.';
-      const busy = new Error('The finance service is receiving too many requests. ' + message);
+      const busy = new Error('The finance service is receiving too many requests. ' +
+        (Number.isFinite(seconds) && seconds > 0 ? message : 'Please wait 30 seconds before trying again.'));
       busy.status = 429;
-      if (Number.isFinite(seconds) && seconds > 0) busy.retryAt = Date.now() + seconds * 1000;
+      busy.retryAt = Date.now() + (Number.isFinite(seconds) && seconds > 0 ? seconds : 30) * 1000;
       throw busy;
     }
     if (error.status === 404 || error.message === 'Route not found') {

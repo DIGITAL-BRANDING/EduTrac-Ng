@@ -2,7 +2,7 @@ async function mountPayrollManagement() {
   const root = document.getElementById('pageBody');
   root.innerHTML = '<div class="finance-wrap"><div class="finance-heading"><p>School finance</p><h1>Payroll</h1><span>Set salaries, prepare monthly payroll and record bank payments.</span></div><div id="payrollNotice" hidden></div><div class="finance-fields" id="payrollTabs"><button data-tab="profiles">Salary profiles</button><button class="secondary" data-tab="runs">Payroll runs</button><button class="secondary" data-tab="checkouts">Fee reconciliation</button></div><div id="payrollBody"></div></div>';
   const body = document.getElementById('payrollBody'), notice = document.getElementById('payrollNotice');
-  let tab = 'profiles', data, loading = false, lastError;
+  let tab = 'profiles', data, loading = false, lastError, checkoutData, checkoutRequest, checkoutError;
   const call = (path, payload) => financeCall('/payroll/' + path, payload);
   const notify = (message, error) => financeNotice(notice, message, error);
   async function refresh() {
@@ -11,6 +11,8 @@ async function mountPayrollManagement() {
     body.textContent = 'Loading…';
     try {
       data = await call('overview');
+      checkoutData = null;
+      checkoutError = null;
       lastError = null;
       await renderTab();
     } catch (error) {
@@ -23,14 +25,23 @@ async function mountPayrollManagement() {
     if (tab === 'profiles') profiles();
     if (tab === 'runs') runs();
     if (tab === 'checkouts') {
+      if (checkoutError) {
+        showCheckoutError(checkoutError);
+        return;
+      }
       body.textContent = 'Loading fee reconciliation…';
       try { await checkouts(); }
       catch (error) {
-        body.textContent = 'Fee reconciliation could not be loaded. ';
-        body.append(financeRetryButton(error, () => { notify(''); renderTab(); }));
-        notify(error.message, true);
+        checkoutError = error;
+        if (tab !== 'checkouts') return;
+        showCheckoutError(error);
       }
     }
+  }
+  function showCheckoutError(error) {
+    body.textContent = 'Fee reconciliation could not be loaded. ';
+    body.append(financeRetryButton(error, () => { checkoutError = null; notify(''); renderTab(); }));
+    notify(error.message, true);
   }
   async function action(path, payload, message) {
     try { await call(path, payload); notify(message); await refresh(); }
@@ -41,7 +52,11 @@ async function mountPayrollManagement() {
     document.querySelectorAll('#payrollTabs button').forEach(b => b.classList.toggle('secondary', b !== button));
     notify('');
     if (loading) return;
-    if (data && !lastError) renderTab(); else refresh();
+    if (lastError) {
+      body.textContent = 'Payroll could not be loaded. ';
+      body.append(financeRetryButton(lastError, () => { notify(''); refresh(); }));
+      notify(lastError.message, true);
+    } else if (data) renderTab(); else refresh();
   });
   function profiles() {
     body.innerHTML = '<h2>Staff salary profiles</h2><section class="finance-card"><p>Choose a staff member and enter the agreed monthly amounts. Use the deductions approved by your payroll office.</p>' +
@@ -86,10 +101,14 @@ async function mountPayrollManagement() {
       const button = form.querySelector('[type=submit]'), feedback = document.getElementById('profileFeedback');
       button.disabled = true; feedback.hidden = true;
       try {
-        await call('profile', {staff_id:form.elements.staff.value, base_salary:form.elements.base.value,
-          allowances:list(document.getElementById('allowances')), deductions:list(document.getElementById('deductions'))});
+        const profile = {staff_id:form.elements.staff.value, base_salary:form.elements.base.value,
+          allowances:list(document.getElementById('allowances')), deductions:list(document.getElementById('deductions'))};
+        await call('profile', profile);
+        // The save succeeded. Update this page's copy without another overview request.
+        const index = data.profiles.findIndex(p => p.staff_id === profile.staff_id);
+        if (index < 0) data.profiles.push(profile); else data.profiles[index] = profile;
         notify('Salary profile saved.');
-        await refresh();
+        if (tab === 'profiles') profiles();
       } catch (error) {
         feedback.textContent = error.message; feedback.className = 'finance-notice finance-error';
         feedback.hidden = false; notify(error.message, true);
@@ -123,7 +142,13 @@ async function mountPayrollManagement() {
     });
   }
   async function checkouts() {
-    const [result, unallocated] = await Promise.all([financeCall('/pending'), financeCall('/unallocated')]);
+    if (!checkoutData && !checkoutRequest) {
+      checkoutRequest = Promise.all([financeCall('/pending'), financeCall('/unallocated')])
+        .then(result => { checkoutData = result; return result; })
+        .finally(() => { checkoutRequest = null; });
+    }
+    const [result, unallocated] = checkoutData || await checkoutRequest;
+    if (tab !== 'checkouts') return;
     body.innerHTML = '<h2>Pending fee checkouts</h2><section class="finance-card"><p>Check a reference with Paystack when a payer closes the checkout before returning.</p>' +
       '<form id="reconcileForm" class="finance-fields"><label>Reference<input name="reference" required placeholder="EDU-…"></label><button>Check payment</button></form></section>' +
       '<section class="finance-card">' + (result.pending.length ? result.pending.map(p => '<div class="finance-row finance-line"><span>' + financeEscape(p.reference) + ' · ' + financeMoney(p.amount_kobo / 100) + '</span><button class="secondary" data-ref="' + financeEscape(p.reference) + '">Check</button></div>').join('') : '<p>No pending checkouts.</p>') + '</section>' +
