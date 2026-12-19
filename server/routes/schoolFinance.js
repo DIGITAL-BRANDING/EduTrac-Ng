@@ -241,7 +241,17 @@ router.post('/payroll/profile', handle(async req => {
   if (!staff || staff.is_active === false || ['parent','student','saas_owner'].includes(staff.role)) fail(400, 'Select an active staff member.');
   const base = money(req.body?.base_salary), allowances = components(req.body?.allowances), deductions = components(req.body?.deductions);
   if (kobo(base) + allowances.reduce((s,x)=>s+kobo(x.amount),0) < deductions.reduce((s,x)=>s+kobo(x.amount),0)) fail(400, 'Deductions cannot exceed gross salary.');
-  await read(supabase.from('payroll_profiles').upsert({ school_id: user.school_id, staff_id: staffId, base_salary: base, allowances, deductions, updated_at: new Date().toISOString() }, { onConflict: 'school_id,staff_id' }));
+  try {
+    await read(supabase.from('payroll_profiles').upsert({ school_id: user.school_id, staff_id: staffId, base_salary: base, allowances, deductions, updated_at: new Date().toISOString() }, { onConflict: 'school_id,staff_id' }));
+  } catch (error) {
+    if (['42P01','PGRST205','PGRST204','42P10'].includes(error?.code)) {
+      console.error('[payroll profile schema]', error.code);
+      fail(503, 'Payroll storage is not ready. Ask the administrator to confirm the school finance migration was applied.');
+    }
+    if (error?.code === '23503') fail(409, 'This staff record is no longer available. Refresh the staff list.');
+    if (error?.code === '22003') fail(400, 'A salary amount exceeds the supported range.');
+    throw error;
+  }
   return { ok: true };
 }));
 router.post('/payroll/generate', handle(async req => {

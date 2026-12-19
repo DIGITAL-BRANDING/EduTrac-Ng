@@ -2,9 +2,24 @@
 const financeEscape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const financeMoney = value => new Intl.NumberFormat('en-NG', { style:'currency', currency:'NGN', maximumFractionDigits:2 }).format(Number(value || 0));
 const financeDate = value => value ? new Date(value).toLocaleDateString('en-NG', { day:'numeric', month:'short', year:'numeric' }) : '—';
-const financeCall = (path, body = {}, student = false) => student
-  ? publicApiRequest('/api/finance' + path, body)
-  : apiRequest('/api/finance' + path, { body });
+async function financeCall(path, body = {}, student = false) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25000);
+  try {
+    return await (student
+      ? publicApiRequest('/api/finance' + path, body)
+      : apiRequest('/api/finance' + path, { body, signal:controller.signal }));
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('The finance service took too long to respond. Please check the saved profile before retrying.');
+    if (error.status === 404 || error.message === 'Route not found') {
+      throw new Error('The finance service could not find this operation. Check the current Railway deployment.');
+    }
+    if ([502, 503, 504].includes(error.status) || error instanceof TypeError) {
+      throw new Error('The finance service is temporarily unavailable. Please try again.');
+    }
+    throw error;
+  } finally { clearTimeout(timeout); }
+}
 function financeNotice(el, message, error = false) {
   el.textContent = message;
   el.className = 'finance-notice' + (error ? ' finance-error' : '');

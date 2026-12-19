@@ -43,10 +43,15 @@ async function apiRequest(path, options = {}) {
       'Authorization': `Bearer ${session.access_token}`,
     },
     body: JSON.stringify(options.body || {}),
+    ...(options.signal ? { signal: options.signal } : {}),
   });
   let result = {};
   try { result = await response.json(); } catch (_) {}
-  if (!response.ok) throw new Error(result.error || 'The request could not be completed. Please try again.');
+  if (!response.ok) {
+    const error = new Error(result.error || ('The service returned an unexpected response (HTTP ' + response.status + '). Please try again.'));
+    error.status = response.status;
+    throw error;
+  }
   return result;
 }
 

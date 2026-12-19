@@ -12,7 +12,12 @@ async function mountPayrollManagement() {
       if (tab === 'profiles') profiles();
       if (tab === 'runs') runs();
       if (tab === 'checkouts') await checkouts();
-    } catch (error) { body.textContent = 'Payroll could not be loaded.'; notify(error.message, true); }
+    } catch (error) {
+      body.textContent = 'Payroll could not be loaded. ';
+      const retry = document.createElement('button');
+      retry.type = 'button'; retry.textContent = 'Retry'; retry.onclick = () => { notify(''); refresh(); };
+      body.append(retry); notify(error.message, true);
+    }
   }
   async function action(path, payload, message) {
     try { await call(path, payload); notify(message); await refresh(); }
@@ -30,7 +35,7 @@ async function mountPayrollManagement() {
       '</select></label><label>Base salary (₦)<input name="base" type="number" min="0" step="0.01" required></label></div>' +
       '<h2>Allowances</h2><div id="allowances"></div><button type="button" class="secondary" id="addAllowance">Add allowance</button>' +
       '<h2>Deductions</h2><div id="deductions"></div><button type="button" class="secondary" id="addDeduction">Add deduction</button>' +
-      '<p id="netPreview" class="finance-muted"></p><button type="submit">Save salary profile</button></form></section>' +
+      '<p id="netPreview" class="finance-muted"></p><p id="profileFeedback" role="status" hidden></p><button type="submit">Save salary profile</button></form></section>' +
       '<h2>Configured staff</h2><section class="finance-card">' +
       (data.profiles.length ? data.profiles.map(p => '<div class="finance-row finance-line"><span>' + financeEscape(data.staff.find(s => s.id === p.staff_id)?.full_name || 'Staff') + '</span><strong>' + financeMoney(p.base_salary) + ' base</strong></div>').join('') : '<p>No salary profiles configured.</p>') + '</section>';
     const form = document.getElementById('profileForm');
@@ -61,10 +66,19 @@ async function mountPayrollManagement() {
       preview();
     };
     form.oninput = preview;
-    form.onsubmit = event => {
+    form.onsubmit = async event => {
       event.preventDefault();
-      action('profile', {staff_id:form.elements.staff.value, base_salary:form.elements.base.value,
-        allowances:list(document.getElementById('allowances')), deductions:list(document.getElementById('deductions'))}, 'Salary profile saved.');
+      const button = form.querySelector('[type=submit]'), feedback = document.getElementById('profileFeedback');
+      button.disabled = true; feedback.hidden = true;
+      try {
+        await call('profile', {staff_id:form.elements.staff.value, base_salary:form.elements.base.value,
+          allowances:list(document.getElementById('allowances')), deductions:list(document.getElementById('deductions'))});
+        notify('Salary profile saved.');
+        await refresh();
+      } catch (error) {
+        feedback.textContent = error.message; feedback.className = 'finance-notice finance-error';
+        feedback.hidden = false; notify(error.message, true);
+      } finally { button.disabled = false; }
     };
   }
   function runs() {
